@@ -79,15 +79,11 @@ jobs:
             sips -Z 1300 /tmp/$1.png >/dev/null
             blob /tmp/$1.png
           }
-          net() { echo "$1: host $(curl -so /dev/null -m 20 -w '%{http_code} %{time_total}s' https://vi.wikipedia.org/wiki/Main_Page)" >> /tmp/diag; }
-          later() { sleep 40; xcrun simctl io "$DEVICE" screenshot /tmp/$1.png; sips -Z 1300 /tmp/$1.png >/dev/null; blob /tmp/$1.png; }
-          net a; shot four 4 4
-          net b; shot six 6 6; later six_later
+          for n in dark land2 land6; do sips -Z 1300 /tmp/$n.png >/dev/null; blob /tmp/$n.png; done
           xcrun simctl ui "$DEVICE" appearance dark; sleep 5
-          echo "appearance $(xcrun simctl ui "$DEVICE" appearance)" >> /tmp/diag
-          net c; shot one 1 1; later one_later
-          net d
-          echo "::notice title=diag::$(tr '\n' ';' < /tmp/diag)"
+          xcrun simctl launch "$DEVICE" com.apple.Preferences; sleep 8
+          xcrun simctl io "$DEVICE" screenshot /tmp/settings.png; sips -Z 900 /tmp/settings.png >/dev/null; blob /tmp/settings.png
+          shot sysdark 2 2
           echo "::notice title=blobs::$(tr '\n' ' ' < /tmp/blobs)"
 
       - uses: actions/upload-artifact@v4
