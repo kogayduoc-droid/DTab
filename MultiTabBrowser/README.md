@@ -2,6 +2,8 @@
 
 Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng một lúc.
 
+<img src="docs/screenshot.png" width="300" alt="Bốn trang web chạy cùng lúc trên màn hình iPhone">
+
 - Chia màn hình 1, 2, 4 hoặc 6 ô; mỗi ô là một trang đang chạy thật.
 - Tab không hiện trên màn hình vẫn chạy tiếp, không bị đóng băng.
 - Tiếng: mặc định chỉ nghe tab đang chọn, các tab khác vẫn phát nhưng im lặng. Bật

@@ -170,7 +170,7 @@ final class LiveTabTests: XCTestCase {
     func testFailureIsShownAndSessionIsRestored() async throws {
         store.setPaneCount(2)
         store.focusedTab.load(try XCTUnwrap(URL(string: "http://localhost:59999/")))
-        try await pause(2)
+        for _ in 0..<120 where store.focusedTab.failure == nil { try await pause(0.25) }
         XCTAssertNotNil(store.focusedTab.failure)
         XCTAssertEqual(store.focusedTab.url?.absoluteString, "http://localhost:59999/")
 
