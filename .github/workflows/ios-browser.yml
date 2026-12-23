@@ -46,6 +46,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
           mkdir -p build/Payload
           cp -R build/device/Build/Products/Release-iphoneos/DaTab.app build/Payload/
+          if otool -L build/Payload/DaTab.app/DaTab | grep libswiftWebKit; then
+            echo "::error::App phụ thuộc libswiftWebKit.dylib, sẽ văng khi mở trên một số bản iOS."
+            exit 1
+          fi
           (cd build && zip -qry DaTab-unsigned.ipa Payload)
 
       - name: TEMP report

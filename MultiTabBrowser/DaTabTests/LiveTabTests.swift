@@ -103,7 +103,7 @@ final class LiveTabTests: XCTestCase {
               audio.loop = true;
             </script>
             """, in: tab)
-            _ = try await tab.webView.callAsyncJavaScript("await audio.play()", contentWorld: .page)
+            _ = try await tab.webView.evaluateJavaScript("audio.play(); 1")
         }
         try await pause(2)
         print("REPORT focused-only: " + (try await mediaStates()))

@@ -32,8 +32,10 @@ final class TabSound: NSObject {
         installScript()
         // Gọi từ app được WebKit coi là thao tác của người dùng, nên bật tiếng lại không làm video dừng.
         for frame in frames {
-            webView?.evaluateJavaScript(
-                "window.__daTabSetSound?.(\(state.arguments))", in: frame, in: .page, completionHandler: nil
+            // Tên có "__" là hàm gốc của WebKit. Bản Swift tương ứng kéo theo libswiftWebKit.dylib,
+            // thư viện mà một số bản iOS không có, làm app văng ngay khi mở.
+            webView?.__evaluateJavaScript(
+                "window.__daTabSetSound?.(\(state.arguments))", inFrame: frame, in: .page, completionHandler: nil
             )
         }
     }
