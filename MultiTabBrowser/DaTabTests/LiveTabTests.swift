@@ -72,6 +72,19 @@ final class LiveTabTests: XCTestCase {
         XCTAssertEqual(marker, 7)
     }
 
+    func testNarrowPanesLayOutPagesAtPhoneWidth() async throws {
+        store.setPaneCount(4)
+        try await pause(0.5)
+        for tab in store.tabs {
+            try await loadPage("<meta name=viewport content='width=device-width'><p>x</p>", in: tab)
+            let width = try await tab.webView.evaluateJavaScript("innerWidth") as? Double
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(width), 300)
+            let pane = try XCTUnwrap(tab.webView.superview)
+            XCTAssertEqual(tab.webView.frame.width, pane.bounds.width, accuracy: 0.5)
+            XCTAssertEqual(tab.webView.frame.height, pane.bounds.height, accuracy: 0.5)
+        }
+    }
+
     func testPlayingMediaInSeveralTabs() async throws {
         store.setPaneCount(4)
         store.setFocusedSoundOnly(true)

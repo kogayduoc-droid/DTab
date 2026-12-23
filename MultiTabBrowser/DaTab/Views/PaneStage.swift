@@ -121,20 +121,23 @@ private struct WebViewHost: UIViewRepresentable {
         init(webView: WKWebView) {
             self.webView = webView
             super.init(frame: .zero)
-            webView.frame = bounds
-            webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            clipsToBounds = true
             addSubview(webView)
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) không được dùng") }
 
-        /// Trang di động cần rộng cỡ 340pt. Ô hẹp hơn thì thu nhỏ trang thay vì để bị cắt mép,
-        /// nhưng không nhỏ quá mức đọc được.
+        /// Trang di động cần rộng cỡ 340pt. Ở ô hẹp hơn, webview được dàn trang rộng hơn ô rồi
+        /// thu nhỏ lại cho vừa, nhưng không nhỏ quá mức đọc được. (`pageZoom` không làm được việc
+        /// này: nó co nội dung mà không nới bề rộng trang, để trống một bên.)
         override func layoutSubviews() {
             super.layoutSubviews()
-            guard bounds.width > 0, let webView else { return }
-            let zoom = min(1, max(0.6, bounds.width / 340))
-            if abs(webView.pageZoom - zoom) > 0.01 { webView.pageZoom = zoom }
+            // Khi xem video toàn màn hình, WebKit đang giữ webview ở cửa sổ khác.
+            guard bounds.width > 0, bounds.height > 0, let webView, webView.superview === self else { return }
+            let scale = min(1, max(0.6, bounds.width / 340))
+            webView.transform = CGAffineTransform(scaleX: scale, y: scale)
+            webView.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
+            webView.center = CGPoint(x: bounds.midX, y: bounds.midY)
         }
     }
 }
