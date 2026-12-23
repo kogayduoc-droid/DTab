@@ -20,7 +20,7 @@ defaults:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -29,8 +29,8 @@ jobs:
         run: |
           set -o pipefail
           device=$(xcrun simctl list devices available -j | jq -r '
-            [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
-             | select(.name == "iPhone 17")] | last | .udid')
+            [.devices | to_entries[] | select(.key | contains("iOS-18")) | .value[]
+             | select(.name == "iPhone 16")] | last | .udid')
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device" || true
           xcrun simctl bootstatus "$device" -b
