@@ -176,10 +176,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         if visible && isAsleep { reload() }
     }
 
-    func setMuted(_ muted: Bool) {
-        guard isMuted != muted else { return }
-        isMuted = muted
-        sound.setMuted(muted)
+    /// Chỉ đổi biểu tượng; tiếng thật đổi ở `applySound`.
+    func showMuted(_ muted: Bool) {
+        if isMuted != muted { isMuted = muted }
+    }
+
+    func applySound(mixesWithOthers: Bool) {
+        sound.apply(.init(isMuted: isMuted, mixesWithOthers: mixesWithOthers))
     }
 
     func shutDown() {

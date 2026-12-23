@@ -112,15 +112,31 @@ private struct Pane: View {
 private struct WebViewHost: UIViewRepresentable {
     let webView: WKWebView
 
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
-        webView.frame = container.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(webView)
-        return container
-    }
+    func makeUIView(context: Context) -> Container { Container(webView: webView) }
+    func updateUIView(_ container: Container, context: Context) {}
 
-    func updateUIView(_ container: UIView, context: Context) {}
+    final class Container: UIView {
+        private weak var webView: WKWebView?
+
+        init(webView: WKWebView) {
+            self.webView = webView
+            super.init(frame: .zero)
+            webView.frame = bounds
+            webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(webView)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) không được dùng") }
+
+        /// Trang di động cần rộng cỡ 340pt. Ô hẹp hơn thì thu nhỏ trang thay vì để bị cắt mép,
+        /// nhưng không nhỏ quá mức đọc được.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > 0, let webView else { return }
+            let zoom = min(1, max(0.6, bounds.width / 340))
+            if abs(webView.pageZoom - zoom) > 0.01 { webView.pageZoom = zoom }
+        }
+    }
 }
 
 private struct FailureView: View {

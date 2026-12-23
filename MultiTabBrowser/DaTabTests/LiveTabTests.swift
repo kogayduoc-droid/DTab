@@ -101,30 +101,30 @@ final class LiveTabTests: XCTestCase {
 
         // Chuyển sang ô khác: tiếng chuyển theo, không tab nào bị dừng.
         store.select(store.tabs[2])
-        try await pause(1)
+        try await pause(2)
         print("REPORT after switch: " + (try await mediaStates()))
         for tab in store.tabs {
             let state = try await tab.webView.evaluateJavaScript("[audio.paused, audio.muted]") as? [Bool]
             XCTAssertEqual(state, [false, tab.id != store.panes.focused])
         }
 
-        // Đo xem WebKit xử lý ra sao khi nhiều tab cùng có tiếng.
+        // Bật nghe tất cả: mọi tab cùng phát, cùng có tiếng.
         store.setFocusedSoundOnly(false)
         try await pause(2)
         print("REPORT all audible: " + (try await mediaStates()))
         for tab in store.tabs {
-            _ = try? await tab.webView.callAsyncJavaScript("await audio.play()", contentWorld: .page)
+            let state = try await tab.webView.evaluateJavaScript("[audio.paused, audio.muted]") as? [Bool]
+            XCTAssertEqual(state, [false, false])
         }
-        try await pause(1)
-        print("REPORT all audible, replayed: " + (try await mediaStates()))
+
+        // Rồi quay về chỉ nghe một tab.
+        store.setFocusedSoundOnly(true)
+        try await pause(2)
+        print("REPORT back to focused-only: " + (try await mediaStates()))
         for tab in store.tabs {
-            _ = try? await tab.webView.callAsyncJavaScript(
-                "if (navigator.audioSession) navigator.audioSession.type = 'ambient'; await audio.play()",
-                contentWorld: .page
-            )
+            let state = try await tab.webView.evaluateJavaScript("[audio.paused, audio.muted]") as? [Bool]
+            XCTAssertEqual(state, [false, tab.id != store.panes.focused])
         }
-        try await pause(1)
-        print("REPORT all audible, ambient: " + (try await mediaStates()))
     }
 
     func testMuteReachesIframes() async throws {
@@ -156,10 +156,10 @@ final class LiveTabTests: XCTestCase {
 
     func testFailureIsShownAndSessionIsRestored() async throws {
         store.setPaneCount(2)
-        store.focusedTab.load(try XCTUnwrap(URL(string: "http://localhost:1/")))
+        store.focusedTab.load(try XCTUnwrap(URL(string: "http://localhost:59999/")))
         try await pause(2)
         XCTAssertNotNil(store.focusedTab.failure)
-        XCTAssertEqual(store.focusedTab.url?.absoluteString, "http://localhost:1/")
+        XCTAssertEqual(store.focusedTab.url?.absoluteString, "http://localhost:59999/")
 
         store.saveNow()
         let restored = BrowserStore(defaults: defaults)

@@ -1,36 +1,48 @@
 import WebKit
 
-/// Tắt/bật tiếng cả tab. WKWebView không có API công khai cho việc này,
+/// Điều khiển tiếng của cả tab. WKWebView không có API công khai cho việc này,
 /// nên ta đặt `muted` lên các thẻ video/audio trong trang và mọi iframe.
 @MainActor
 final class TabSound: NSObject {
+    struct State: Equatable {
+        var isMuted = false
+        /// Cho phép phát chồng tiếng với tab khác. Bình thường iOS dừng tab cũ khi tab mới lên tiếng.
+        /// Đổi lại, tiếng ở chế độ này tuân theo cần gạt im lặng của iPhone.
+        var mixesWithOthers = false
+
+        fileprivate var arguments: String { "\(isMuted), \(mixesWithOthers)" }
+    }
+
     private weak var webView: WKWebView?
     private let controller: WKUserContentController
     private var frames: [WKFrameInfo] = []
+    private var state = State()
 
     init(webView: WKWebView, controller: WKUserContentController) {
         self.webView = webView
         self.controller = controller
         super.init()
         controller.add(WeakHandler(self), name: "daTabFrame")
-        installScript(muted: false)
+        installScript()
     }
 
-    func setMuted(_ muted: Bool) {
-        installScript(muted: muted)
+    func apply(_ newState: State) {
+        guard state != newState else { return }
+        state = newState
+        installScript()
         // Gọi từ app được WebKit coi là thao tác của người dùng, nên bật tiếng lại không làm video dừng.
         for frame in frames {
             webView?.evaluateJavaScript(
-                "window.__daTabSetMuted?.(\(muted))", in: frame, in: .page, completionHandler: nil
+                "window.__daTabSetSound?.(\(state.arguments))", in: frame, in: .page, completionHandler: nil
             )
         }
     }
 
     /// Trang và iframe tải sau này sẽ nhận trạng thái ngay từ đầu.
-    private func installScript(muted: Bool) {
+    private func installScript() {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(
-            source: Self.source.replacingOccurrences(of: "INITIAL", with: "\(muted)"),
+            source: Self.source.replacingOccurrences(of: "INITIAL_STATE", with: state.arguments),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: false
         ))
@@ -43,14 +55,23 @@ final class TabSound: NSObject {
 
     private static let source = """
     (() => {
-      if (window.__daTabSetMuted) return;
-      let muted = INITIAL;
-      const known = new Set();      // WeakRef tới các thẻ đã phát, kể cả thẻ không nằm trong DOM
+      if (window.__daTabSetSound) return;
+      let muted = false, mixes = false, settlingUntil = 0;
+      const known = new Set();      // WeakRef tới các thẻ đã gặp, kể cả thẻ không nằm trong DOM
       const seen = new WeakSet();
       const mutedByUs = new WeakSet();
+      const play = HTMLMediaElement.prototype.play;
 
       const apply = (media) => {
-        if (!seen.has(media)) { seen.add(media); known.add(new WeakRef(media)); }
+        if (!seen.has(media)) {
+          seen.add(media);
+          known.add(new WeakRef(media));
+          // Khi tiếng chuyển từ tab này sang tab khác, iOS có thể dừng nhầm tab vừa nhường tiếng.
+          media.addEventListener('pause', () => {
+            if (performance.now() > settlingUntil || media.ended) return;
+            setTimeout(() => { if (media.paused) play.call(media).catch(() => {}); }, 150);
+          });
+        }
         if (muted && !media.muted) {
           mutedByUs.add(media);
           media.muted = true;
@@ -60,7 +81,23 @@ final class TabSound: NSObject {
         }
       };
 
-      const play = HTMLMediaElement.prototype.play;
+      const setSessionType = (type) => {
+        try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+      };
+      const setSound = (newMuted, newMixes) => {
+        muted = newMuted;
+        if (mixes !== newMixes) {
+          mixes = newMixes;
+          setSessionType(mixes ? 'ambient' : 'auto');
+        }
+        settlingUntil = performance.now() + 1500;
+        document.querySelectorAll('video, audio').forEach(apply);
+        for (const ref of known) {
+          const media = ref.deref();
+          if (media) apply(media); else known.delete(ref);
+        }
+      };
+
       HTMLMediaElement.prototype.play = function (...args) {
         apply(this);
         return play.apply(this, args);
@@ -71,14 +108,19 @@ final class TabSound: NSObject {
         }, true);
       }
 
-      Object.defineProperty(window, '__daTabSetMuted', { value: (value) => {
-        muted = value;
-        document.querySelectorAll('video, audio').forEach(apply);
-        for (const ref of known) {
-          const media = ref.deref();
-          if (media) apply(media); else known.delete(ref);
-        }
-      }});
+      // Chế độ phát chồng tiếng không dùng được micro, nên trả về mặc định khi trang gọi điện.
+      const devices = window.MediaDevices?.prototype;
+      if (devices?.getUserMedia) {
+        const getUserMedia = devices.getUserMedia;
+        devices.getUserMedia = function (...args) {
+          if (mixes) setSessionType('auto');
+          return getUserMedia.apply(this, args);
+        };
+      }
+
+      Object.defineProperty(window, '__daTabSetSound', { value: setSound });
+      setSound(INITIAL_STATE);
+      settlingUntil = 0;
       window.webkit.messageHandlers.daTabFrame.postMessage(null);
     })();
     """

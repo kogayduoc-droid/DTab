@@ -107,8 +107,10 @@ struct ActionButtons: View {
             }
 
             Menu {
-                Toggle(isOn: Binding(get: { store.focusedSoundOnly }, set: store.setFocusedSoundOnly)) {
-                    Label("Chỉ nghe tab đang chọn", systemImage: "speaker.wave.2")
+                Toggle(isOn: Binding(
+                    get: { !store.focusedSoundOnly }, set: { store.setFocusedSoundOnly(!$0) }
+                )) {
+                    Label("Nghe tất cả tab cùng lúc", systemImage: "speaker.wave.2")
                 }
                 Button { store.toggleMute(tab) } label: {
                     Label(

@@ -6,11 +6,12 @@ import WebKit
 final class BrowserStore: ObservableObject {
     @Published private(set) var tabs: [BrowserTab]
     @Published private(set) var panes: PaneArrangement
-    /// Chỉ tab đang chọn có tiếng; các tab khác vẫn chạy nhưng im lặng.
+    /// Bật: chỉ tab đang chọn có tiếng, các tab khác vẫn chạy nhưng im. Tắt: mọi tab cùng có tiếng.
     @Published private(set) var focusedSoundOnly: Bool
 
     private let defaults: UserDefaults
     private var pendingSave: Task<Void, Never>?
+    private var soundChange: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -126,12 +127,23 @@ final class BrowserStore: ObservableObject {
     private func refresh() {
         for tab in tabs { tab.setVisible(isVisible(tab)) }
 
-        // Tắt tiếng trước rồi mới bật, để không lúc nào có hai tab giành loa.
-        let muted = tabs.filter { $0.isMutedByUser || (focusedSoundOnly && $0.id != panes.focused) }
-        let audible = tabs.filter { tab in !muted.contains { $0.id == tab.id } }
-        muted.forEach { $0.setMuted(true) }
-        audible.forEach { $0.setMuted(false) }
+        for tab in tabs {
+            tab.showMuted(tab.isMutedByUser || (focusedSoundOnly && tab.id != panes.focused))
+        }
+        applySound()
         scheduleSave()
+    }
+
+    /// Tắt tiếng các tab cần im trước, chờ một nhịp rồi mới bật, để không có hai tab giành loa.
+    private func applySound() {
+        soundChange?.cancel()
+        let mixes = !focusedSoundOnly
+        for tab in tabs where tab.isMuted { tab.applySound(mixesWithOthers: mixes) }
+        soundChange = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, let self else { return }
+            for tab in self.tabs { tab.applySound(mixesWithOthers: mixes) }
+        }
     }
 
     private func scheduleSave() {
