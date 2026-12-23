@@ -197,7 +197,8 @@ final class LiveTabTests: XCTestCase {
     }
 
     private func counters(of tab: BrowserTab) async throws -> [Int] {
-        try XCTUnwrap(try await tab.webView.evaluateJavaScript("[ticks, frames]") as? [Int])
+        let values = try await tab.webView.evaluateJavaScript("[ticks, frames]") as? [Int]
+        return try XCTUnwrap(values)
     }
 
     private func mediaStates() async throws -> String {
