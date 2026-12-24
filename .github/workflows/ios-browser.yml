@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Fatal|warning: .*(nearly matches|deprecated)" build.log | sort -u | head -c 60000 > /tmp/shots/log.txt || true
+          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|swift:[0-9:]+ warning:" build.log | sort -u | head -c 60000 > /tmp/shots/log.txt || true
           out=""
           for file in /tmp/shots/*; do
             sha=$(base64 -i "$file" | jq -Rs '{encoding:"base64",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - -q .sha)

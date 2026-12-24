@@ -326,7 +326,7 @@ final class LiveTabTests: XCTestCase {
     func testDarkModeAndSiteStyleApplyLive() async throws {
         let tab = store.focusedTab
         try await loadPage("<p>x</p>", in: tab)
-        tab.webView.evaluateJavaScript("history.replaceState(null, '', '/bai')")
+        _ = try await tab.webView.evaluateJavaScript("history.replaceState(null, '', '/bai')" + "; 1")
         try await pause(0.3)
         AppSettings.shared.values.darkensPages = true
         var site = SiteSettings()
