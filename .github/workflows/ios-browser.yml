@@ -22,7 +22,7 @@ jobs:
   build:
     # Máy Intel ít phải chờ hơn máy arm64. File IPA vẫn được build cho iPhone như thường.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
 
@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e +o pipefail
-          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|signal|swift:[0-9:]+ warning:" build.log | sort -u | cut -c1-600 | head -c 60000 > /tmp/log.txt
+          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|signal|swift:[0-9:]+ warning:" build.log | sort -u | cut -c1-1500 | head -c 60000 > /tmp/log.txt
           tail -40 build.log | cut -c1-600 >> /tmp/log.txt
           out=""
           ls -la /tmp/shots

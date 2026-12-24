@@ -39,7 +39,7 @@ final class ExtensionHost: NSObject, ObservableObject {
         controller.didFocusWindow(window)
         openTabs.forEach { controller.didOpenTab($0) }
         for item in installed where item.isEnabled {
-            guard let package = try? await load(folder.appendingPathComponent(item.id + ".zip")) else { continue }
+            guard let package = try? await load(folder.appendingPathComponent(item.id, isDirectory: true)) else { continue }
             try? activate(package, id: item.id)
         }
     }
@@ -79,12 +79,10 @@ final class ExtensionHost: NSObject, ObservableObject {
             } else {
                 data = try await URLSession.shared.data(from: source).0
             }
-            guard let archive = ExtensionPackage.zip(from: data) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
-            try archive.write(to: temporary)
+            let temporary = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
             defer { try? FileManager.default.removeItem(at: temporary) }
+            try ExtensionPackage.unpack(data, to: temporary)
             let package = try await load(temporary)
 
             let name = package.displayName ?? "Tiện ích"
@@ -98,10 +96,11 @@ final class ExtensionHost: NSObject, ObservableObject {
             let previous = installed.first { $0.name == name }
             let id = previous?.id ?? UUID().uuidString
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(id + ".zip")
-            try archive.write(to: file, options: .atomic)
+            let home = folder.appendingPathComponent(id, isDirectory: true)
             deactivate(id)
-            try activate(try await load(file), id: id)
+            try? FileManager.default.removeItem(at: home)
+            try FileManager.default.moveItem(at: temporary, to: home)
+            try activate(try await load(home), id: id)
             let item = Installed(id: id, name: name, version: package.displayVersion ?? "")
             installed = installed.filter { $0.id != id } + [item]
             saveIndex()
@@ -121,7 +120,7 @@ final class ExtensionHost: NSObject, ObservableObject {
         saveIndex()
         if !isEnabled {
             deactivate(item.id)
-        } else if let package = try? await load(folder.appendingPathComponent(item.id + ".zip")) {
+        } else if let package = try? await load(folder.appendingPathComponent(item.id, isDirectory: true)) {
             try? activate(package, id: item.id)
         }
     }
@@ -130,7 +129,7 @@ final class ExtensionHost: NSObject, ObservableObject {
         deactivate(item.id)
         installed.removeAll { $0.id == item.id }
         saveIndex()
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(item.id + ".zip"))
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(item.id, isDirectory: true))
     }
 
     /// Chỉ các tiện ích có nút bấm.

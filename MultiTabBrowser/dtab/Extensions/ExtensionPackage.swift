@@ -22,6 +22,69 @@ enum ExtensionPackage {
         return archive.starts(with: [0x50, 0x4B, 0x03, 0x04]) ? archive : nil  // "PK"
     }
 
+    /// Giải nén gói vào thư mục (iOS không có sẵn hàm nào làm việc này).
+    static func unpack(_ data: Data, to folder: URL) throws {
+        guard let archive = zip(from: data) else { throw CocoaError(.fileReadCorruptFile) }
+        let bytes = [UInt8](archive)
+        func slice(_ start: Int, _ count: Int) throws -> ArraySlice<UInt8> {
+            guard start >= 0, start + count <= bytes.count else { throw CocoaError(.fileReadCorruptFile) }
+            return bytes[start..<start + count]
+        }
+        func number(_ start: Int, _ size: Int) throws -> Int {
+            try slice(start, size).reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+
+        // Mục lục nằm ở cuối tệp.
+        var end = bytes.count - 22
+        while try number(end, 4) != 0x0605_4B50 { end -= 1 }
+        var entry = try number(end + 16, 4)
+        for _ in 0..<(try number(end + 10, 2)) {
+            guard try number(entry, 4) == 0x0201_4B50 else { throw CocoaError(.fileReadCorruptFile) }
+            let method = try number(entry + 10, 2)
+            let packedSize = try number(entry + 20, 4)
+            let size = try number(entry + 24, 4)
+            let nameLength = try number(entry + 28, 2)
+            let local = try number(entry + 42, 4)
+            let name = String(decoding: try slice(entry + 46, nameLength), as: UTF8.self)
+            entry += 46 + nameLength + (try number(entry + 30, 2)) + (try number(entry + 32, 2))
+
+            if name.hasSuffix("/") { continue }
+            // Tên kiểu "../../x" sẽ ghi ra ngoài thư mục của tiện ích.
+            guard !name.hasPrefix("/"), !name.split(separator: "/").contains("..") else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
+            let start = local + 30 + (try number(local + 26, 2)) + (try number(local + 28, 2))
+            let packed = Data(try slice(start, packedSize))
+            let content: Data
+            switch method {
+            case _ where size == 0: content = Data()
+            case 0: content = packed
+            case 8: content = try (packed as NSData).decompressed(using: .zlib) as Data
+            default: throw CocoaError(.fileReadCorruptFile)
+            }
+            let file = folder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try content.write(to: file)
+        }
+        try useBackgroundPage(in: folder)
+    }
+
+    /// WebKit không nạp được phần nền dạng service worker trong app thường, nhưng chạy được trang nền.
+    /// Phần lớn tiện ích Chrome chạy được ở cả hai kiểu, nên đổi khai báo lúc cài.
+    private static func useBackgroundPage(in folder: URL) throws {
+        let file = folder.appendingPathComponent("manifest.json")
+        guard var manifest = try? JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+              var background = manifest["background"] as? [String: Any],
+              let worker = background.removeValue(forKey: "service_worker") as? String else { return }
+        if background["scripts"] == nil && background["page"] == nil { background["scripts"] = [worker] }
+        background["preferred_environment"] = nil
+        background["persistent"] = false
+        manifest["background"] = background
+        try JSONSerialization.data(withJSONObject: manifest).write(to: file)
+    }
+
     /// Địa chỉ tải gói, khi trang đang mở là trang của một tiện ích.
     static func downloadURL(forStorePage page: URL?) -> URL? {
         guard let page, let host = page.host else { return nil }

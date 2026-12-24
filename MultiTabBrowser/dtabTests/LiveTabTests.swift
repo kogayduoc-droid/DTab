@@ -387,14 +387,12 @@ final class LiveTabTests: XCTestCase {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Cần iOS 18.4") }
         let zip = try XCTUnwrap(Data(base64Encoded: source))
         let header = Data([0x43, 0x72, 0x32, 0x34, 3, 0, 0, 0, 5, 0, 0, 0, 1, 2, 3, 4, 5])
-        let archive = try XCTUnwrap(ExtensionPackage.zip(from: header + zip))
-        XCTAssertEqual(archive, zip)
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
-        try archive.write(to: file)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try ExtensionPackage.unpack(header + zip, to: folder)
 
         let host = ExtensionHost.shared
         await host.attach(to: store)
-        let package = try await host.load(file)
+        let package = try await host.load(folder)
         XCTAssertEqual(package.displayName, "Thử")
         try host.activate(package, id: id)
         let tab = store.newTab()
@@ -409,13 +407,9 @@ final class LiveTabTests: XCTestCase {
             if state?.last != "" { break }
         }
         let context = try XCTUnwrap(host.controller.extensionContexts.first)
-        print("REPORT ext \(id): \(String(describing: state)) errors=\(context.errors + package.errors) tabs=\(context.openTabs.count)")
+        print("REPORT ext \(id): \(String(describing: state)) errors=\((context.errors + package.errors).map(\.localizedDescription)) tabs=\(context.openTabs.count)")
         let problem = try await tab.webView.evaluateJavaScript("document.documentElement.dataset.error ?? ''") as? String
         print("REPORT ext \(id) js: \(problem ?? "")")
-        let failure: (any Error)? = await withCheckedContinuation { done in
-            context.loadBackgroundContent { done.resume(returning: $0) }
-        }
-        print("REPORT ext \(id) background: \(String(describing: failure))")
         try host.controller.unload(context)
         XCTAssertEqual(state, ["on", "2"], "Tiện ích phải thấy hai tab thường, không thấy tab riêng tư")
     }
