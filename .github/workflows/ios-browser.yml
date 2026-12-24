@@ -43,20 +43,7 @@ jobs:
            fi; done) > /dev/null 2>&1 &
           xcodebuild test -project dtab.xcodeproj -scheme dtab \
             -destination "id=$device" -derivedDataPath build/test \
-            -only-testing:dtabTests/TemporaryShots/testPhone -only-testing:dtabTests/PaneTests -only-testing:dtabTests/FloatingTests \
-            -only-testing:dtabTests/LiveTabTests/testPeekingAtHiddenTabs -only-testing:dtabTests/LiveTabTests/testHiddenTabsHaveSnapshots \
-            -only-testing:dtabTests/LiveTabTests/testFloatingWindowKeepsThePageAndKeepsRunning \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | xcbeautify --renderer github-actions || true
-          xcrun simctl shutdown "$device"
-          pad=$(xcrun simctl list devices available -j | jq -r '
-            [.devices | to_entries[] | select(.key | contains("iOS-18")) | .value[]
-             | select(.name | startswith("iPad Air"))] | last | .udid')
-          echo "$pad" > /tmp/dtab-device
-          xcrun simctl boot "$pad" || true; xcrun simctl bootstatus "$pad" -b
-          xcodebuild test -project dtab.xcodeproj -scheme dtab \
-            -destination "id=$pad" -derivedDataPath build/test \
-            -only-testing:dtabTests/TemporaryShots/testPad \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a build.log | xcbeautify --renderer github-actions || true
 
       - name: Temporary report
         if: always()

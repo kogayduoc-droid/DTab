@@ -29,59 +29,36 @@ final class TemporaryShots: XCTestCase {
     private func open(_ address: String) { store.focusedTab.load(URL(string: address)!) }
 
     func testPhone() async throws {
+        for name in ["rectangle.inset.bottomright.filled", "pip", "rectangle.split.1x2", "square.on.square"] {
+            print("REPORT symbol \(name) \(UIImage(systemName: name) != nil)")
+        }
         show("")
-        try await shot("01-start", wait: 2)
         open("https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i")
-        try await shot("02-page", wait: 10)
-        show("search")
-        try await shot("03-search", wait: 3)
-        show("more")
-        try await shot("04-more", wait: 3)
-        store.newTab(url: URL(string: "https://vnexpress.net"))
         try await pause(10)
+        store.newTab(url: URL(string: "https://vnexpress.net"))
+        try await pause(12)
         store.newTab(url: URL(string: "https://example.com"))
         store.newTab(url: URL(string: "https://en.wikipedia.org/wiki/Hanoi"))
-        store.setPaneCount(2)
-        show("")
-        try await shot("05-split", wait: 8)
-        store.popUp()
-        try await shot("06-pop", wait: 5)
-        window.overrideUserInterfaceStyle = .dark
-        try await shot("07-dark-pop", wait: 2)
+        try await pause(8)
+        for tab in store.tabs {
+            let start = Date()
+            let ok = await withCheckedContinuation { done in tab.snapshot { done.resume(returning: $0 != nil) } }
+            print("REPORT snapshot \(tab.displayTitle) \(ok) \(Date().timeIntervalSince(start))")
+        }
         show("grid")
-        try await shot("08-dark-grid", wait: 4)
+        try await shot("09-grid", wait: 5)
+        store.setPaneCount(2)
+        store.popUp()
+        window.overrideUserInterfaceStyle = .dark
+        show("more")
+        try await shot("07-dark-pop", wait: 5)
+        show("grid")
+        try await shot("08-dark-grid", wait: 5)
         window.overrideUserInterfaceStyle = .light
         store.enlarge(store.focusedTab)
-        show("grid")
-        try await shot("09-grid", wait: 4)
-        store.setPaneCount(4)
-        store.popUp()
-        store.minimize(store.focusedTab)
-        show("")
-        try await shot("10-four", wait: 4)
-        show(NavigationStack { TabList(close: {}).closable() })
-        try await shot("11-list", wait: 2)
-        show(SettingsView())
-        try await shot("12-settings", wait: 2)
-        store.setPaneCount(1)
-        window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("REPORT rotate \($0)") }
-        show("more")
-        try await shot("13-land", wait: 4)
-        window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        show("search")
+        try await shot("03-search", wait: 4)
         try await pause(2)
-        finish()
-    }
-
-    func testPad() async throws {
-        show("more")
-        open("https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i")
-        store.newTab(url: URL(string: "https://example.com"))
-        store.setPaneCount(2)
-        store.newTab(floating: true)
-        try await shot("20-pad", wait: 12)
-        store.closeWindow(store.focusedTab)
-        show("grid")
-        try await shot("21-pad-grid", wait: 4)
         finish()
     }
 
@@ -96,7 +73,7 @@ final class TemporaryShots: XCTestCase {
     private func shot(_ name: String, wait: UInt64) async throws {
         try await pause(wait)
         try name.write(toFile: "/tmp/dtab-shot", atomically: true, encoding: .utf8)
-        for _ in 0..<160 where FileManager.default.fileExists(atPath: "/tmp/dtab-shot") {
+        for _ in 0..<480 where FileManager.default.fileExists(atPath: "/tmp/dtab-shot") {
             try await Task.sleep(nanoseconds: 250_000_000)
         }
     }

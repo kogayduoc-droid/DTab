@@ -106,7 +106,7 @@ extension View {
         background {
             ZStack {
                 OuterShadow(shape: shape)
-                if blurs { shape.fill(.ultraThinMaterial) }
+                if blurs { shape.fill(.thickMaterial) }
                 shape.fill(Theme.glass)
                 shape.strokeBorder(
                     LinearGradient(colors: [Theme.edge, Theme.edge.opacity(0.5)], startPoint: .top, endPoint: .bottom)

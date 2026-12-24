@@ -205,13 +205,14 @@ final class LiveTabTests: XCTestCase {
         XCTAssertEqual(store.tabs.count, 2, "Ô vừa trống phải có tab khác lấp vào")
         XCTAssertEqual(store.focusedTab.id, tab.id)
         let pane = try XCTUnwrap(tab.webView.superview)
-        XCTAssertEqual(pane.bounds.width, 280, accuracy: 0.5)
-
         var window = try XCTUnwrap(store.group.floats.first)
+        let width = window.frame.width
+        XCTAssertEqual(pane.bounds.width, width, accuracy: 0.5)
+
         window = window.resized(by: CGSize(width: 40, height: 0)).moved(by: CGSize(width: -30, height: 50))
         store.moveWindow(window)
         try await pause(0.5)
-        XCTAssertEqual(pane.bounds.width, 320, accuracy: 0.5)
+        XCTAssertEqual(pane.bounds.width, width + 40, accuracy: 0.5)
 
         store.minimize(tab)
         try await pause(0.5)

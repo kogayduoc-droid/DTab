@@ -159,12 +159,12 @@ struct BrowserView: View {
 
     private var stage: some View {
         ZStack {
-            PaneStage(isFullScreen: isFullScreen)
+            PaneStage(isFullScreen: isFullScreen, isCovered: showsGrid && !isFullScreen)
                 .padding(.horizontal, isFullScreen ? 0 : 14)
                 .padding(.top, isFullScreen ? 0 : 4)
                 .padding(.bottom, isFullScreen ? 0 : 14)
-                .allowsHitTesting(!showsGrid)
-                .accessibilityHidden(showsGrid)
+                .allowsHitTesting(!showsGrid || isFullScreen)
+                .accessibilityHidden(showsGrid && !isFullScreen)
             if showsGrid && !isFullScreen {
                 TabGrid(close: showPage) { sheet = .tabs }
             }
@@ -325,7 +325,7 @@ private struct MoreBar: View {
                     .frame(minWidth: 52)
             }
             Button { store.popUp(); done() } label: {
-                ToolLabel(title: "Tab nổi", icon: "pip").frame(minWidth: 52)
+                ToolLabel(title: "Tab nổi", icon: "rectangle.inset.bottomright.filled").frame(minWidth: 52)
             }
             if let page {
                 ShareLink(item: page) { ToolLabel(title: "Chia sẻ", icon: "square.and.arrow.up") }

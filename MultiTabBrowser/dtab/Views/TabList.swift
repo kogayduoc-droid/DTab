@@ -17,6 +17,7 @@ struct TabList: View {
             TextField("Tìm trong các tab", text: $filter)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .listRowBackground(Theme.glass)
             ForEach(store.groups) { group in
                 Section {
                     ForEach(store.tabs(in: group.id).filter(matches)) { tab in
@@ -32,6 +33,7 @@ struct TabList: View {
             Button { name = ""; naming = .new } label: {
                 Label("Nhóm tab mới", systemImage: "folder.badge.plus")
             }
+            .listRowBackground(Theme.glass)
         }
         .listStyle(.sidebar)
         .themedList()

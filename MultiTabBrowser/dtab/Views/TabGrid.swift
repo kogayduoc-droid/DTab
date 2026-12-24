@@ -110,6 +110,9 @@ private struct TabCard: View {
         }
         .contentShape(.contextMenuPreview, shape)
         .contextMenu { TabActions(tab: tab) }
-        .onAppear { tab.snapshot { image = $0 } }
+        .onAppear {
+            image = tab.lastSnapshot
+            tab.snapshot { if let new = $0 { image = new } }
+        }
     }
 }

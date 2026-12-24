@@ -8,6 +8,8 @@ import WebKit
 struct PaneStage: View {
     @EnvironmentObject private var store: BrowserStore
     let isFullScreen: Bool
+    /// Lưới tab đang che hết; không vẽ bóng, kẻo bóng lòi ra quanh mép.
+    let isCovered: Bool
     /// Cửa sổ đang được kéo. Giữ riêng ở đây để không vẽ lại cả app theo từng nhịp ngón tay.
     @State private var dragged: FloatingWindow?
 
@@ -71,7 +73,7 @@ struct PaneStage: View {
         let count = store.panes.visible.count
         return Pane.Look(
             isWindow: place.isWindow,
-            isHidden: place.isHidden,
+            isHidden: place.isHidden || isCovered,
             showsHeader: place.isWindow || count > 1,
             isNarrow: place.frame.width < 260,
             cornerRadius: place.isWindow || count > 1 ? 18 : isFullScreen ? 0 : 28

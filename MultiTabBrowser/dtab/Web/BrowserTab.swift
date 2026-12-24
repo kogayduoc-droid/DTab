@@ -14,6 +14,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     let profile: TabProfile
     /// Nhóm chứa tab, do `BrowserStore` đặt.
     var groupID = UUID()
+    /// Hiện ngay trong lưới tab trong lúc chờ ảnh mới.
+    private(set) var lastSnapshot: UIImage?
     /// Các tab lần lượt mang bốn màu.
     let colorIndex: Int
     private static var created = 0
@@ -270,8 +272,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     func snapshot(completion: @escaping (UIImage?) -> Void) {
         guard !isBlank, !isAsleep, failure == nil else { return completion(nil) }
         let configuration = WKSnapshotConfiguration()
+        let size = webView.bounds.size
+        configuration.rect = CGRect(x: 0, y: 0, width: size.width, height: min(size.height, size.width))
         configuration.snapshotWidth = 200
-        webView.takeSnapshot(with: configuration) { image, _ in completion(image) }
+        webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+            if let image { self?.lastSnapshot = image }
+            completion(image)
+        }
     }
 
     func find() { webView.findInteraction?.presentFindNavigator(showingReplace: false) }

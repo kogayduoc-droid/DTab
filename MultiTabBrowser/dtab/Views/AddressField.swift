@@ -36,8 +36,8 @@ struct AddressField: View {
         }
         .onChange(of: isEditing) { editing in
             guard editing else { return close() }
-            // Chọn sẵn toàn bộ để gõ đè lên được ngay.
-            DispatchQueue.main.async {
+            // Chọn sẵn toàn bộ để gõ đè lên được ngay. Chờ một nhịp cho địa chỉ hiện ra trong ô.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
             }
         }
