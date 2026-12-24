@@ -41,7 +41,8 @@ jobs:
 
       - name: Show failed checks
         if: failure()
-        run: grep -aoE "[A-Za-z]+\.swift:[0-9]+.* error: .*" build.log | sort -u | head -10 | sed 's/^/::error::/'
+        run: |
+          grep -aoE "[A-Za-z]+\.swift:[0-9]+.* error: .*" build.log | sort -u | head -10 | sed 's/^/::error::/'
 
       - name: Build unsigned IPA
         run: |
