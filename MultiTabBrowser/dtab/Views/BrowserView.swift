@@ -34,7 +34,8 @@ struct BrowserView: View {
             if !isFullScreen {
                 HStack(spacing: 8) {
                     if isShort || isWide { NavigationButtons(tab: store.focusedTab) }
-                    AddressBar(tab: store.focusedTab)
+                    // Mỗi tab một thanh riêng, để không bao giờ còn sót địa chỉ của tab trước.
+                    AddressBar(tab: store.focusedTab).id(store.focusedTab.id)
                     if isShort || isWide {
                         ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen, sheet: $sheet)
                     }

@@ -55,7 +55,7 @@ final class PageScripts: NSObject {
         var remaining = frames
         func tryNext() {
             guard let webView, !remaining.isEmpty else { return completion(false) }
-            webView.__evaluateJavaScript(Self.pictureInPicture, inFrame: remaining.removeFirst(), in: .page) { value, _ in
+            webView.__evaluateJavaScript(Self.pictureInPicture, inFrame: remaining.removeFirst(), in: WKContentWorld.page) { value, _ in
                 if value as? Bool == true { completion(true) } else { tryNext() }
             }
         }

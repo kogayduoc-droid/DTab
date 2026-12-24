@@ -50,7 +50,6 @@ struct AddressBar: View {
             }
         }
         .onAppear(perform: showCurrent)
-        .onChange(of: tab.id) { _ in isEditing = false; showCurrent() }
         .onChange(of: tab.url) { _ in if !isEditing { showCurrent() } }
         .onChange(of: isEditing) { editing in
             if editing {

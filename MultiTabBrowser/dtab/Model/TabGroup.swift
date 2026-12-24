@@ -39,6 +39,8 @@ struct TabGroup: Codable, Equatable, Identifiable {
     mutating func minimize(_ id: UUID) {
         guard let index = floats.firstIndex(where: { $0.id == id }) else { return }
         floats[index].isMinimized = true
+        // Nép vào mép phải (khung thật luôn được giữ trong màn hình) cho đỡ che trang.
+        floats[index].frame.origin.x = 10_000
         if activeFloat == id { activeFloat = nil }
     }
 
