@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 defaults:
   run:
@@ -22,7 +22,7 @@ jobs:
   build:
     # Máy Intel ít phải chờ hơn máy arm64. File IPA vẫn được build cho iPhone như thường.
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -35,41 +35,13 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device" || true
           xcrun simctl bootstatus "$device" -b
-          mkdir -p /tmp/shots
-          (while sleep 0.3; do if [ -f /tmp/dtab-shot ]; then
-             xcrun simctl io "$device" screenshot --type=jpeg "/tmp/shots/$(cat /tmp/dtab-shot).jpg"; rm -f /tmp/dtab-shot
-           fi; done) > /dev/null 2>&1 &
           xcodebuild test -project dtab.xcodeproj -scheme dtab \
             -destination "id=$device" -derivedDataPath build/test \
-            -only-testing:dtabTests/TemporaryShots -only-testing:dtabTests/LiveTabTests/testExtensionRuns -only-testing:dtabTests/LiveTabTests/testExtensionRunsWithScripts \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | xcbeautify --renderer github-actions
 
-      - name: Temporary report
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e +o pipefail
-          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|signal|swift:[0-9:]+ warning:" build.log | sort -u | cut -c1-1500 | head -c 60000 > /tmp/log.txt
-          grep -aE "Terminating|NSException|reason:|EXC_|Exception|\*\*\*" build.log | sort -u | cut -c1-1500 | head -20 >> /tmp/log.txt
-          for ips in $(ls -t ~/Library/Logs/DiagnosticReports/dtab*.ips | head -3); do
-            tail -n +2 "$ips" | python3 -c '
-          import json,sys
-          d=json.load(sys.stdin); print("IPS",d.get("exception"),d.get("asi"),d.get("lastExceptionBacktrace") and "exc")
-          t=d["threads"][d["faultingThread"]]["frames"]
-          for f in (d.get("lastExceptionBacktrace") or [])[:14]+t[:30]: print("IPS ",d["usedImages"][f["imageIndex"]].get("name"),f.get("symbol"),f.get("sourceFile",""),f.get("sourceLine",""))' >> /tmp/log.txt
-          done
-          tail -40 build.log | cut -c1-600 >> /tmp/log.txt
-          out=""
-          ls -la /tmp/shots
-          for file in /tmp/log.txt /tmp/shots/*.jpg; do
-            case "$file" in *.jpg) sips -Z 1000 "$file" > /dev/null;; esac
-            base64 -i "$file" | tr -d '\n' | jq -Rs '{encoding:"base64",content:.}' > /tmp/blob.json
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input /tmp/blob.json --jq .sha 2>/tmp/err || (head -c 200 /tmp/err | tr -d '\n '))
-            out="$out $(basename "$file")=$sha"
-          done
-          echo "::notice::REPORTS$out"
-          exit 0
+      - name: Show failed checks
+        if: failure()
+        run: grep -aoE "[A-Za-z]+\.swift:[0-9]+.* error: .*" build.log | sort -u | head -10 | sed 's/^/::error::/'
 
       - name: Build unsigned IPA
         run: |

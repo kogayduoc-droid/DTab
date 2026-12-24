@@ -2,14 +2,26 @@
 
 Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng một lúc.
 
-<img src="docs/screenshot.png" width="300" alt="Bốn trang web chạy cùng lúc trên màn hình iPhone">
+<img src="docs/screenshot.png" width="260" alt="Bốn trang web chạy cùng lúc trên màn hình iPhone"> <img src="docs/floating.jpg" width="260" alt="Một trang nổi trên trang khác, và một trang thu thành bong bóng">
 
-- Chia màn hình 1, 2, 4 hoặc 6 ô; mỗi ô là một trang đang chạy thật.
-- Tab không hiện trên màn hình vẫn chạy tiếp, không bị đóng băng.
-- Tiếng: mặc định chỉ nghe tab đang chọn, các tab khác vẫn phát nhưng im lặng. Bật
-  "Nghe tất cả tab cùng lúc" trong menu ⋯ để mọi tab cùng có tiếng (cần iOS 16.4; tiếng ở chế độ
-  này bị tắt nếu iPhone đang gạt im lặng).
-- Xem bản máy tính, toàn màn hình, tải tệp, tự khôi phục tab khi mở lại app.
+**Nhiều tab cùng lúc**
+
+- Chia màn hình 1, 2, 4 hoặc 6 ô; mỗi ô là một trang đang chạy thật. Tab đang ẩn vẫn chạy tiếp.
+- Tách tab thành cửa sổ nổi: kéo, đổi cỡ, thu thành bong bóng, gắn lại vào ô. Cửa sổ nổi nằm trong
+  app; iOS không cho nổi đè lên app khác, trừ video ở chế độ hình trong hình.
+- Nhóm tab, danh sách tab dọc (thanh bên trên iPad), tìm trong các tab, mở lại tab vừa đóng.
+- Mặc định chỉ nghe tab đang chọn. Bật "Nghe tất cả tab cùng lúc" trong menu ⋯ để mọi tab cùng có
+  tiếng (cần iOS 16.4; tiếng ở chế độ này bị tắt nếu iPhone đang gạt im lặng).
+
+**Trình duyệt**
+
+- Chặn quảng cáo và theo dõi bằng EasyList, EasyPrivacy, ABPVN; danh sách tự cập nhật.
+- Tab riêng tư. Tab đăng nhập tách biệt để dùng nhiều tài khoản cùng lúc (iOS 17).
+- Tiện ích Chrome và Firefox (iOS 18.4): mở trang của tiện ích trong kho, chọn ⋯ > Cài tiện ích trên
+  trang này.
+- Chế độ đọc, dịch sang tiếng Việt (qua Google Dịch), tìm trong trang, hình trong hình, nền tối.
+- Cài đặt riêng từng trang: chặn quảng cáo, JavaScript, nền tối, cỡ chữ, CSS.
+- Dấu trang, danh sách đọc sau, lịch sử, tệp đã tải, sáu công cụ tìm kiếm.
 
 ## Cài lên iPhone
 
@@ -22,7 +34,10 @@ AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn
 
 ## Giới hạn
 
-- iOS tạm dừng cả app khi bạn chuyển sang app khác hoặc khoá máy.
+- iOS tạm dừng cả app khi bạn chuyển sang app khác hoặc khoá máy, trừ khi đang phát tiếng.
+- Tiện ích dùng tính năng iOS chưa có (ví dụ chặn mạng kiểu cũ của uBlock Origin) sẽ không chạy đủ.
+  Dark Reader đã được thử và chạy được.
+- Chưa có đồng bộ iCloud.
 - Mỗi trang tốn bộ nhớ riêng. Khi thiếu bộ nhớ, iOS có thể dừng bớt tab; tab đó có hình mặt trăng và
   tự tải lại khi được chọn.
 - Sau khi mở lại app, các tab đang ẩn chỉ tải khi được chọn.
@@ -30,7 +45,9 @@ AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn
 
 ## Cấu trúc
 
-- `dtab/Model`: danh sách tab, bố cục ô, thanh địa chỉ, lưu phiên.
-- `dtab/Web`: webview của từng tab, âm thanh, hộp thoại.
+- `dtab/Model`: danh sách tab, nhóm, ô và cửa sổ nổi, cài đặt, dấu trang, danh sách chặn, lưu phiên.
+- `dtab/Web`: webview của từng tab, script chèn vào trang, chặn quảng cáo, tải tệp, hộp thoại.
+- `dtab/Extensions`: cài và chạy tiện ích.
+- `dtab/Resources/Readability.txt`: Mozilla Readability 0.6.0, giấy phép Apache 2.0.
 - `dtab/Views`: giao diện SwiftUI.
 - `dtabTests`: có test chạy webview thật để kiểm tra các tab chạy song song.

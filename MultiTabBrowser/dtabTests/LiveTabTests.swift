@@ -379,9 +379,9 @@ final class LiveTabTests: XCTestCase {
 
     // MARK: Tiện ích
 
-    /// Một tiện ích Chrome thật (đóng gói CRX3) có content script hỏi service worker số tab đang mở.
-    func testExtensionRuns() async throws { try await runExtension(Self.extensionZip, id: "a") }
-    func testExtensionRunsWithScripts() async throws { try await runExtension(Self.extensionZip2, id: "b") }
+    /// Content script của tiện ích hỏi phần nền số tab đang mở. Hai bản chỉ khác cách khai báo phần nền.
+    func testChromeExtensionRuns() async throws { try await runExtension(Self.chromeExtension, id: "a") }
+    func testFirefoxExtensionRuns() async throws { try await runExtension(Self.firefoxExtension, id: "b") }
 
     private func runExtension(_ source: String, id: String) async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Cần iOS 18.4") }
@@ -407,14 +407,11 @@ final class LiveTabTests: XCTestCase {
             if state?.last != "" { break }
         }
         let context = try XCTUnwrap(host.controller.extensionContexts.first)
-        print("REPORT ext \(id): \(String(describing: state)) errors=\(context.errors.count + package.errors.count) tabs=\(context.openTabs.count)")
-        let problem = try await tab.webView.evaluateJavaScript("document.documentElement.dataset.error ?? ''") as? String
-        print("REPORT ext \(id) js: \(problem ?? "")")
         try host.controller.unload(context)
         XCTAssertEqual(state, ["on", "2"], "Tiện ích phải thấy hai tab thường, không thấy tab riêng tư")
     }
 
-    private static let extensionZip = """
+    private static let chromeExtension = """
     UEsDBBQAAAAIADlImF3fGta+swAAABUBAAANAAAAbWFuaWZlc3QuanNvbmWPMQ6DMAxFr1J5RBUUVV0Ye4ZuLUIhGAiQBMWGDhF3bwJDpXaznp
     /8vz1oYVSLxNWKjpQ1UJyu5xMYoTGM8OhfS47YQGBfA/L0EsmMTiuKkAJ9ArF1osO4YlETlGHobTj+KyZFliVZsgu1kGPn7GKasPJA6FYlsXpb
     N6KLYXWXDgRbUIXko4CHBluxTFyx4mlveo9FxU3vorSG0XBF0qmZ90wfXmXZ43+B4UAyppRbuX0AUEsDBBQAAAAIADlImF1vFvUjaAAAAHoAAA
@@ -427,7 +424,7 @@ final class LiveTabTests: XCTestCase {
     kAAAB7AQAABAAAAAAAAAAAAAAAgAFpAQAAYy5qc1BLBQYAAAAAAwADAKAAAABkAgAAAAA=
     """.replacingOccurrences(of: "\n", with: "")
 
-    private static let extensionZip2 = """
+    private static let firefoxExtension = """
     UEsDBBQAAAAIADlImF2t99sAqQAAABABAAANAAAAbWFuaWZlc3QuanNvbmWPwQ6CMAyGX4X0SAxIjBePPoM3JWSMAkO2ka14WXh3O3bQ6K35+u
     X/2wBaGNWjp+aFzitr4JKdDhkYoZFHuI2PtULsgNnHgKo4RrKg08pH6JnewZN1YsC4ItF6qHkYLYf/ivmlLPMy34VWyOfg7Go6XgXw0qmFktYO
     xcQpG1tCUuoO0GEv1pkaUjTvR17jjeKsIYrSGkJDzVdO4C9JjvjfPSUkU029vQFQSwMEFAAAAAgAOUiYXW8W9SNoAAAAegAAAAUAAABiZy5qcy

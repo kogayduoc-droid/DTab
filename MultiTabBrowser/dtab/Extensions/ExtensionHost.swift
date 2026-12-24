@@ -26,6 +26,7 @@ final class ExtensionHost: NSObject, ObservableObject {
     private(set) weak var store: BrowserStore?
     private(set) lazy var window = ExtensionWindow(host: self)
 
+    private weak var lastActive: BrowserTab?
     private let folder: URL
     private var contexts: [String: WKWebExtensionContext] = [:]
     private var index: URL { folder.appendingPathComponent("index.json") }
@@ -55,6 +56,13 @@ final class ExtensionHost: NSObject, ObservableObject {
     /// Tiện ích không được biết tới tab riêng tư.
     var openTabs: [BrowserTab] { store?.tabs.filter { !$0.isPrivate } ?? [] }
 
+    /// Khi người dùng ở tab riêng tư thì là tab thường dùng gần nhất. Không được để trống,
+    /// vì iOS 18 khi đó coi như cửa sổ không có tab nào.
+    var activeTab: BrowserTab? {
+        if let tab = store?.focusedTab, !tab.isPrivate { return tab }
+        return openTabs.first { $0 === lastActive } ?? openTabs.first
+    }
+
     func didOpen(_ tab: BrowserTab) {
         if !tab.isPrivate { controller.didOpenTab(tab) }
     }
@@ -65,6 +73,7 @@ final class ExtensionHost: NSObject, ObservableObject {
 
     func didActivate(_ tab: BrowserTab, previous: BrowserTab?) {
         guard !tab.isPrivate else { return }
+        lastActive = tab
         controller.__didActivate(tab, previousActiveTab: previous?.isPrivate == true ? nil : previous)
     }
 
@@ -308,10 +317,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     init(host: ExtensionHost) { self.host = host }
 
     func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] { host?.openTabs ?? [] }
-    func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
-        guard let tab = host?.store?.focusedTab, !tab.isPrivate else { return nil }
-        return tab
-    }
+    func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? { host?.activeTab }
     func isPrivate(for context: WKWebExtensionContext) -> Bool { false }
 }
 
@@ -327,7 +333,7 @@ extension BrowserTab: WKWebExtensionTab {
     func title(for context: WKWebExtensionContext) -> String? { displayTitle }
     func url(for context: WKWebExtensionContext) -> URL? { url }
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool { !isLoading }
-    func isSelected(for context: WKWebExtensionContext) -> Bool { store?.focusedTab.id == id }
+    func isSelected(for context: WKWebExtensionContext) -> Bool { ExtensionHost.shared.activeTab === self }
     func isMuted(for context: WKWebExtensionContext) -> Bool { isMutedByUser }
     func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool { true }
 
