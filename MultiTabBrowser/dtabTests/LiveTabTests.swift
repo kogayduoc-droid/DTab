@@ -205,13 +205,14 @@ final class LiveTabTests: XCTestCase {
         XCTAssertEqual(store.tabs.count, 2, "Ô vừa trống phải có tab khác lấp vào")
         XCTAssertEqual(store.focusedTab.id, tab.id)
         let pane = try XCTUnwrap(tab.webView.superview)
-        XCTAssertEqual(pane.bounds.width, 280, accuracy: 0.5)
-
         var window = try XCTUnwrap(store.group.floats.first)
+        let width = window.frame.width
+        XCTAssertEqual(pane.bounds.width, width, accuracy: 0.5)
+
         window = window.resized(by: CGSize(width: 40, height: 0)).moved(by: CGSize(width: -30, height: 50))
         store.moveWindow(window)
         try await pause(0.5)
-        XCTAssertEqual(pane.bounds.width, 320, accuracy: 0.5)
+        XCTAssertEqual(pane.bounds.width, width + 40, accuracy: 0.5)
 
         store.minimize(tab)
         try await pause(0.5)
@@ -230,6 +231,49 @@ final class LiveTabTests: XCTestCase {
         XCTAssertEqual(store.tabs.map(\.id), [tab.id], "Tab trống lấp chỗ phải tự biến mất")
         let marker = try await tab.webView.evaluateJavaScript("window.marker") as? Int
         XCTAssertEqual(marker, 7)
+    }
+
+    /// "Tab nổi", "Đổi tab", "Mở lớn" và nút đóng cửa sổ.
+    func testPeekingAtHiddenTabs() async throws {
+        let first = store.focusedTab
+        try await loadPage("<p>một</p>", in: first)
+        store.popUp()
+        let blank = store.focusedTab
+        XCTAssertTrue(blank.isBlank && store.group.isFloating(blank.id), "Không có tab ẩn thì nổi một tab mới")
+        store.closeWindow(blank)
+        XCTAssertEqual(store.tabs.count, 1, "Cửa sổ trống đóng là mất luôn")
+
+        let second = store.newTab()
+        try await loadPage("<p>hai</p>", in: second)
+        let third = store.newTab()
+        try await loadPage("<p>ba</p>", in: third)
+        store.popUp()
+        XCTAssertTrue(store.group.isFloating(first.id), "Đi vòng về tab đầu")
+        XCTAssertTrue(store.isVisible(third), "Trang đang xem vẫn còn đó")
+
+        let frame = store.group.floats[0].frame
+        store.swap(first)
+        XCTAssertEqual(store.group.floats.map(\.id), [second.id])
+        XCTAssertEqual(store.group.floats[0].frame, frame)
+        store.closeWindow(second)
+        XCTAssertTrue(store.group.floats.isEmpty)
+        XCTAssertEqual(store.tabs.count, 3, "Đóng cửa sổ không đóng tab")
+
+        store.setPaneCount(2)
+        store.popUp()
+        let floating = store.focusedTab
+        store.enlarge(floating)
+        XCTAssertEqual(store.panes.visible, [floating.id])
+        XCTAssertTrue(store.group.floats.isEmpty)
+    }
+
+    func testHiddenTabsHaveSnapshots() async throws {
+        let tab = store.focusedTab
+        try await loadPage("<body style='background:red'>", in: tab)
+        store.newTab()
+        try await pause(0.5)
+        let image: UIImage? = await withCheckedContinuation { done in tab.snapshot { done.resume(returning: $0) } }
+        XCTAssertGreaterThan(try XCTUnwrap(image).size.width, 0)
     }
 
     func testPopupWithASizeFloats() async throws {

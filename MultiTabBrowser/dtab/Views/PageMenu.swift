@@ -1,21 +1,22 @@
 import SwiftUI
 
-/// Menu ⋯: việc làm với trang đang mở, rồi tới các mục chung của app.
+/// Menu "Khác": việc làm với trang đang mở, rồi tới các mục chung của app.
 struct PageMenu: View {
     @EnvironmentObject private var store: BrowserStore
     @ObservedObject private var library = Library.shared
     @ObservedObject var tab: BrowserTab
     @Binding var sheet: BrowserView.Sheet?
+    @Binding var isFullScreen: Bool
+    let canShowSidebar: Bool
 
     var body: some View {
         Menu {
             if let url = tab.url, url.isWebPage {
                 Section {
-                    save(url, to: .bookmarks, icon: "bookmark", add: "Thêm dấu trang", remove: "Bỏ dấu trang")
-                    save(url, to: .readingList, icon: "text.badge.plus", add: "Đọc sau", remove: "Bỏ khỏi Đọc sau")
-                    ShareLink(item: url) { Label("Chia sẻ trang", systemImage: "square.and.arrow.up") }
-                }
-                Section {
+                    let isSaved = library.contains(url, in: .readingList)
+                    item(isSaved ? "Bỏ khỏi Đọc sau" : "Đọc sau", isSaved ? "checkmark" : "text.badge.plus") {
+                        library.toggle(url, title: tab.title, in: .readingList)
+                    }
                     item("Chế độ đọc", "doc.plaintext") { tab.readArticle { sheet = .reader($0) } }
                     item("Tìm trong trang", "magnifyingglass", action: tab.find)
                     item("Dịch sang tiếng Việt", "character.bubble", action: tab.translate)
@@ -25,6 +26,23 @@ struct PageMenu: View {
                         tab.isDesktop ? "iphone" : "desktopcomputer", action: tab.toggleDesktop
                     )
                     item("Cài đặt cho trang này", "slider.horizontal.3") { sheet = .site }
+                }
+            }
+            Section {
+                Picker(selection: Binding(get: { store.panes.capacity }, set: store.setPaneCount)) {
+                    ForEach(PaneArrangement.capacities, id: \.self) { Text("\($0) ô").tag($0) }
+                } label: {
+                    Label("Số ô trên màn hình", systemImage: "rectangle.split.2x2")
+                }
+                .pickerStyle(.menu)
+                if store.group.isFloating(tab.id) {
+                    item("Gắn cửa sổ nổi vào ô", "rectangle.inset.filled") { store.dock(tab) }
+                } else {
+                    item("Tách trang này thành cửa sổ nổi", "macwindow.on.rectangle") { store.float(tab) }
+                }
+                item("Toàn màn hình", "arrow.up.left.and.arrow.down.right") { isFullScreen = true }
+                if canShowSidebar {
+                    item("Hiện thanh bên", "sidebar.leading") { AppSettings.shared.values.showsSidebar = true }
                 }
             }
             Section {
@@ -45,22 +63,12 @@ struct PageMenu: View {
                 item("Cài đặt", "gearshape") { sheet = .settings }
             }
         } label: {
-            BarIcon(name: "ellipsis.circle")
+            ToolLabel(title: "Khác", icon: "ellipsis.circle")
         }
-        .accessibilityLabel("Tuỳ chọn")
     }
 
     private func item(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: icon) }
-    }
-
-    private func save(
-        _ url: URL, to section: Library.Section, icon: String, add: String, remove: String
-    ) -> some View {
-        let isSaved = library.contains(url, in: section)
-        return item(isSaved ? remove : add, isSaved ? "checkmark" : icon) {
-            library.toggle(url, title: tab.title, in: section)
-        }
     }
 }
 

@@ -2,12 +2,13 @@ Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng 
 
 ## Có gì trong bản này
 
-- Chia màn hình 1, 2, 4 hoặc 6 ô, mỗi ô là một trang đang chạy.
-- Tách tab thành cửa sổ nổi trong app: kéo, đổi cỡ, thu thành bong bóng.
-- Nhóm tab, danh sách tab dọc, tab riêng tư, tab đăng nhập tách biệt (iOS 17).
-- Chặn quảng cáo và theo dõi, có danh sách cho web Việt Nam.
-- Tiện ích Chrome và Firefox (iOS 18.4).
-- Chế độ đọc, nền tối, dịch sang tiếng Việt, cài đặt riêng từng trang.
+- Giao diện mới: nền chuyển màu, nút và thanh công cụ kính mờ, phông chữ Lexend, có cả nền tối.
+- Nút tìm kiếm mở ra thành ô nhập địa chỉ, nên trang web có thêm chỗ.
+- Lưới tab có ảnh từng trang, mỗi tab một màu.
+- Nút Thêm có sẵn Chia đôi, Tab nổi, Chia sẻ và Lưu. Mọi mục còn lại nằm trong Thêm > Khác.
+- Mỗi ô và cửa sổ nổi có nút Đổi tab. Cửa sổ nổi có thêm nút Mở lớn.
+
+Các tính năng của bản 1.1 vẫn giữ nguyên: chia tối đa 6 ô, chặn quảng cáo, tiện ích, tab riêng tư, chế độ đọc.
 
 ## Cài đặt
 

@@ -37,13 +37,14 @@ struct SettingsView: View {
                 Section {
                     Text("dtab không gửi dữ liệu của bạn đi đâu. Danh sách chặn lấy từ EasyList, EasyPrivacy và ABPVN; "
                          + "chế độ đọc dùng Mozilla Readability (Apache 2.0).")
-                        .font(.footnote)
+                        .font(Theme.font(13))
                         .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Cài đặt")
             .navigationBarTitleDisplayMode(.inline)
             .closable()
+            .themedList()
             .confirmationDialog("Đóng mọi tab và xoá dữ liệu?", isPresented: $asksToClear, titleVisibility: .visible) {
                 Button("Đóng tab và xoá", role: .destructive) {
                     Task { await store.closeAllAndClearData() }
@@ -58,7 +59,7 @@ struct SettingsView: View {
             Toggle("Chặn quảng cáo và theo dõi", isOn: $settings.values.blocksAds)
             ForEach(ContentBlocker.sources) { source in
                 LabeledContent(source.name) { statusText(blocker.status[source.id] ?? .waiting) }
-                    .font(.subheadline)
+                    .font(Theme.font(14))
             }
             Button("Cập nhật danh sách") { Task { await blocker.update() } }
                 .disabled(blocker.status.values.contains(.updating))
@@ -66,7 +67,7 @@ struct SettingsView: View {
             Text("Quảng cáo")
         } footer: {
             Text("Danh sách tự cập nhật vài ngày một lần. Nếu một trang bị lỗi hiển thị, tắt chặn riêng cho trang đó "
-                 + "trong menu ⋯.")
+                 + "trong mục Thêm > Khác.")
         }
     }
 
@@ -122,7 +123,7 @@ private struct ExtensionSection: View {
                     set: { isEnabled in Task { await host.setEnabled(isEnabled, item) } }
                 )) {
                     Text(item.name)
-                    Text(item.version).font(.caption).foregroundStyle(.secondary)
+                    Text(item.version).font(Theme.font(12)).foregroundStyle(.secondary)
                 }
                 .swipeActions {
                     Button("Gỡ", role: .destructive) { host.uninstall(item) }
@@ -137,7 +138,7 @@ private struct ExtensionSection: View {
         } header: {
             Text("Tiện ích")
         } footer: {
-            Text("Mở trang của tiện ích trong kho rồi chọn ⋯ > Cài tiện ích trên trang này. "
+            Text("Mở trang của tiện ích trong kho rồi chọn Thêm > Khác > Cài tiện ích trên trang này. "
                  + "iOS chưa hỗ trợ đủ mọi tính năng, nên có tiện ích không chạy được.")
         }
         .fileImporter(isPresented: $picksFile, allowedContentTypes: Self.types) { result in
@@ -192,6 +193,7 @@ struct SiteSettingsView: View {
             .navigationTitle(tab.url?.siteName ?? "Trang này")
             .navigationBarTitleDisplayMode(.inline)
             .closable()
+            .themedList()
         }
     }
 }

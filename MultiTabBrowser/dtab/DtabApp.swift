@@ -8,6 +8,13 @@ struct DtabApp: App {
     /// Khi chạy test, từng test tự bật phần nó cần.
     private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    init() {
+        // Tiêu đề của các bảng không chỉnh phông được bằng SwiftUI.
+        if let font = UIFont(name: "Lexend-Bold", size: 17) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: font]
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             BrowserView()

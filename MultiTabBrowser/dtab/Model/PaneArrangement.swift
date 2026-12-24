@@ -30,6 +30,13 @@ struct PaneArrangement: Equatable, Codable {
         focused = id
     }
 
+    /// Cho tab khác vào đúng ô này.
+    mutating func replace(_ id: UUID, with new: UUID) {
+        guard let index = visible.firstIndex(of: id), !visible.contains(new) else { return }
+        visible[index] = new
+        focused = new
+    }
+
     /// Gỡ tab vừa đóng. `remaining` là các tab còn lại và không được rỗng.
     mutating func remove(_ id: UUID, remaining: [UUID]) {
         guard let index = visible.firstIndex(of: id) else { return }
@@ -66,7 +73,7 @@ struct PaneArrangement: Equatable, Codable {
 }
 
 enum PaneGrid {
-    static let spacing: CGFloat = 4
+    static let spacing: CGFloat = 6
 
     /// Chia đều vùng hiển thị. Hàng cuối thiếu ô thì các ô trong hàng đó giãn ra.
     static func frames(count: Int, in size: CGSize) -> [CGRect] {

@@ -7,6 +7,9 @@ import WebKit
 /// phía sau một tấm nền. Nhờ `ForEach` theo id, đổi bố cục chỉ dời khung chứ không tạo lại webview.
 struct PaneStage: View {
     @EnvironmentObject private var store: BrowserStore
+    let isFullScreen: Bool
+    /// Lưới tab đang che hết; không vẽ bóng, kẻo bóng lòi ra quanh mép.
+    let isCovered: Bool
     /// Cửa sổ đang được kéo. Giữ riêng ở đây để không vẽ lại cả app theo từng nhịp ngón tay.
     @State private var dragged: FloatingWindow?
 
@@ -42,8 +45,7 @@ struct PaneStage: View {
                     Pane(
                         tab: tab,
                         isFocused: tab.id == store.focusedTab.id,
-                        isWindow: place.isWindow,
-                        showsHeader: place.isWindow || store.panes.visible.count > 1 || !store.group.floats.isEmpty,
+                        look: look(of: place),
                         move: { drag(tab, by: $0, isDone: $1, stage: stage) { $0.moved(by: $1) } },
                         resize: { drag(tab, by: $0, isDone: $1, stage: stage) { $0.resized(by: $1) } }
                     )
@@ -53,9 +55,7 @@ struct PaneStage: View {
                     .accessibilityHidden(place.isHidden)
                     .zIndex(place.zIndex)
                 }
-                Color(.systemGroupedBackground)
-                    .accessibilityHidden(true)
-                    .zIndex(1)
+                Wallpaper().zIndex(1)
                 ForEach(windows.filter(\.isMinimized)) { window in
                     if let tab = store.tabs.first(where: { $0.id == window.id }) {
                         let frame = window.frame(in: stage)
@@ -66,8 +66,18 @@ struct PaneStage: View {
                 }
             }
             .frame(width: stage.width, height: stage.height, alignment: .topLeading)
-            .clipped()
         }
+    }
+
+    private func look(of place: Place) -> Pane.Look {
+        let count = store.panes.visible.count
+        return Pane.Look(
+            isWindow: place.isWindow,
+            isHidden: place.isHidden || isCovered,
+            showsHeader: place.isWindow || count > 1,
+            isNarrow: place.frame.width < 260,
+            cornerRadius: place.isWindow || count > 1 ? 18 : isFullScreen ? 0 : 28
+        )
     }
 
     private func place(
@@ -103,108 +113,123 @@ struct PaneStage: View {
 }
 
 private struct Pane: View {
+    struct Look {
+        var isWindow: Bool
+        var isHidden: Bool
+        var showsHeader: Bool
+        var isNarrow: Bool
+        var cornerRadius: CGFloat
+    }
+
     @EnvironmentObject private var store: BrowserStore
     @ObservedObject var tab: BrowserTab
     let isFocused: Bool
-    let isWindow: Bool
-    let showsHeader: Bool
+    let look: Look
     let move: (CGSize, Bool) -> Void
     let resize: (CGSize, Bool) -> Void
 
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: look.cornerRadius, style: .continuous) }
+
     var body: some View {
         VStack(spacing: 0) {
-            if showsHeader { header }
+            if look.showsHeader { header }
             ZStack {
-                WebViewHost(webView: tab.webView)
+                WebViewHost(webView: tab.webView).opacity(tab.isBlank ? 0 : 1)
                 if let failure = tab.failure {
                     FailureView(message: failure.message, retry: tab.reload)
                 } else if tab.isBlank {
-                    StartPage(isPrivate: tab.isPrivate) { store.select(tab); tab.load($0) }
+                    StartPage(isPrivate: tab.isPrivate, isNarrow: look.isNarrow) { store.select(tab); tab.load($0) }
                 }
             }
+            if look.isWindow { footer }
         }
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: showsHeader ? 10 : 0))
-        .overlay {
-            if showsHeader {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isFocused ? Color.accentColor : Color(.separator), lineWidth: isFocused ? 2 : 1)
-                    .allowsHitTesting(false)
+        .foregroundStyle(Theme.ink)
+        .clipShape(shape)
+        .background {
+            if !look.isHidden {
+                Color.clear.glass(in: shape, blurs: look.isWindow)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            if isWindow { resizeHandle }
+        .overlay {
+            if look.showsHeader && isFocused {
+                shape.strokeBorder(Theme.ink, lineWidth: 2).allowsHitTesting(false)
+            }
         }
-        .shadow(color: .black.opacity(isWindow ? 0.3 : 0), radius: isWindow ? 12 : 0, y: isWindow ? 4 : 0)
     }
 
     private var header: some View {
         HStack(spacing: 0) {
-            headerButton(
-                tab.isMutedByUser ? "Bật tiếng" : "Tắt tiếng",
-                icon: tab.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
-            ) {
-                // Tab im chỉ vì không được chọn: bấm loa nghĩa là muốn nghe nó.
-                if tab.isMuted && !tab.isMutedByUser {
-                    store.select(tab)
-                } else {
-                    store.toggleMute(tab)
-                }
+            HStack(spacing: 5) {
+                TabBadges(tab: tab).font(.system(size: 11))
+                Text(tab.displayTitle).font(Theme.font(look.isNarrow ? 13 : 14, bold: false)).lineLimit(1)
             }
-            Text(tab.displayTitle)
-                .font(.caption.weight(isFocused ? .semibold : .regular))
+            .padding(.leading, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { store.select(tab) }
+            .gesture(dragging(move), including: look.isWindow ? .all : .subviews)
+            .contextMenu { TabActions(tab: tab) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isFocused ? [.isButton, .isSelected] : .isButton)
+
+            if look.isWindow {
+                iconButton("Thu thành bong bóng", icon: "minus") { store.minimize(tab) }
+                iconButton("Đóng cửa sổ nổi", icon: "xmark") { store.closeWindow(tab) }
+            } else if look.isNarrow {
+                iconButton("Đổi tab", icon: "arrow.left.arrow.right") { store.swap(tab) }
+                    .disabled(!store.canSwap(tab))
+            } else {
+                Button { store.swap(tab) } label: {
+                    Text("Đổi tab")
+                        .font(Theme.font(13, bold: true))
+                        .padding(.horizontal, 14)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!store.canSwap(tab))
+                .opacity(store.canSwap(tab) ? 1 : 0.35)
+            }
+        }
+        .frame(height: 44)
+        .background(Theme.color(tab.colorIndex))
+    }
+
+    /// Hàng nút dưới cửa sổ nổi. Góc phải để kéo đổi cỡ.
+    private var footer: some View {
+        HStack(spacing: 0) {
+            footerButton("Đổi tab") { store.swap(tab) }.disabled(!store.canSwap(tab))
+            footerButton("Mở lớn") { store.enlarge(tab) }.background(Theme.glass)
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+                .gesture(dragging(resize))
+                .accessibilityLabel("Kéo để đổi cỡ cửa sổ")
+        }
+        .frame(height: 44)
+    }
+
+    private func footerButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.font(13))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { store.select(tab) }
-                .gesture(dragging(move), including: isWindow ? .all : .subviews)
-            if isWindow {
-                headerButton("Thu thành bong bóng", icon: "minus") { store.minimize(tab) }
-                headerButton("Gắn vào ô", icon: "rectangle.inset.filled") { store.dock(tab) }
-            } else {
-                Menu {
-                    Button { store.float(tab) } label: {
-                        Label("Tách thành cửa sổ nổi", systemImage: "macwindow.on.rectangle")
-                    }
-                    Button { store.maximize(tab) } label: {
-                        Label("Phóng to ô này", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                } label: {
-                    headerIcon("ellipsis")
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Tuỳ chọn ô \(tab.displayTitle)")
-            }
-            headerButton("Đóng \(tab.displayTitle)", icon: "xmark") { store.close(tab) }
         }
-        .frame(height: 34)
-        .background(isFocused ? Color.accentColor.opacity(0.15) : Color(.secondarySystemBackground))
+        .buttonStyle(.plain)
     }
 
-    private var resizeHandle: some View {
-        Image(systemName: "arrow.up.left.and.arrow.down.right")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(.secondary)
-            .frame(width: 26, height: 26)
-            .background(.regularMaterial, in: Circle())
-            .padding(5)
-            .contentShape(Rectangle())
-            .highPriorityGesture(dragging(resize))
-            .accessibilityLabel("Kéo để đổi cỡ cửa sổ")
-    }
-
-    private func headerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { headerIcon(icon) }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(title)
-    }
-
-    private func headerIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.caption.weight(.semibold))
-            .frame(width: 34, height: 34)
-            .contentShape(Rectangle())
+    private func iconButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -223,18 +248,15 @@ private struct Bubble: View {
 
     var body: some View {
         Text(tab.displayTitle.prefix(1).uppercased())
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(.white)
+            .font(Theme.font(22, bold: true))
+            .foregroundStyle(Theme.ink)
             .frame(width: FloatingWindow.bubbleSize, height: FloatingWindow.bubbleSize)
-            .background(Color.accentColor, in: Circle())
-            .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+            .background(Theme.color(tab.colorIndex), in: Circle())
+            .glass(in: Circle())
             .contentShape(Circle())
             .onTapGesture { store.select(tab) }
             .gesture(dragging(move))
-            .contextMenu {
-                Button { store.dock(tab) } label: { Label("Gắn vào ô", systemImage: "rectangle.inset.filled") }
-                Button(role: .destructive) { store.close(tab) } label: { Label("Đóng", systemImage: "xmark") }
-            }
+            .contextMenu { TabActions(tab: tab) }
             .accessibilityElement()
             .accessibilityLabel("Mở lại cửa sổ \(tab.displayTitle)")
             .accessibilityAddTraits(.isButton)
@@ -268,7 +290,7 @@ private struct WebViewHost: UIViewRepresentable {
             super.layoutSubviews()
             // Khi xem video toàn màn hình, WebKit đang giữ webview ở cửa sổ khác.
             guard bounds.width > 0, bounds.height > 0, let webView, webView.superview === self else { return }
-            let scale = min(1, max(0.6, bounds.width / 340))
+            let scale = min(1, max(0.55, bounds.width / 340))
             webView.transform = CGAffineTransform(scaleX: scale, y: scale)
             webView.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
             webView.center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -283,10 +305,18 @@ private struct FailureView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
-                Text("Không mở được trang").font(.headline)
-                Text(message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Thử lại", action: retry).buttonStyle(.borderedProminent)
+                Image(systemName: "wifi.exclamationmark").font(.system(size: 34)).foregroundStyle(Theme.secondary)
+                Text("Không mở được trang").font(Theme.font(20, bold: true))
+                Text(message).font(Theme.font(14)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+                Button(action: retry) {
+                    Text("Thử lại")
+                        .font(Theme.font(15, bold: true))
+                        .padding(.horizontal, 22)
+                        .frame(height: 44)
+                        .glass(in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
             .padding(20)
             .frame(maxWidth: .infinity)
@@ -295,9 +325,11 @@ private struct FailureView: View {
     }
 }
 
+/// Tab mới: vài trang hay dùng và dấu trang, ngay trên mặt kính.
 private struct StartPage: View {
     @ObservedObject private var library = Library.shared
     let isPrivate: Bool
+    let isNarrow: Bool
     let open: (URL) -> Void
 
     private static let sites: [(name: String, address: String)] = [
@@ -311,35 +343,38 @@ private struct StartPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if isPrivate {
-                    Label("Tab riêng tư: không lưu lịch sử, cookie bị xoá khi đóng tab riêng tư cuối cùng.",
-                          systemImage: "eyeglasses")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: isNarrow ? 12 : 18) {
+                if !isNarrow {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(isPrivate ? "Tab riêng tư" : "Tab mới").font(Theme.font(28, bold: true))
+                        Text(isPrivate
+                             ? "Không lưu lịch sử. Cookie bị xoá khi đóng tab riêng tư cuối cùng."
+                             : "Bấm nút tìm kiếm để nhập địa chỉ, hoặc mở nhanh:")
+                            .font(Theme.font(14))
+                            .foregroundStyle(Theme.secondary)
+                    }
                 }
                 grid(Self.sites.compactMap { site in URL(string: site.address).map { (site.name, $0) } })
                 let bookmarks = library[.bookmarks].prefix(12)
                 if !bookmarks.isEmpty {
-                    Text("Dấu trang").font(.headline)
+                    Text("Dấu trang").font(Theme.font(isNarrow ? 14 : 17, bold: true))
                     grid(bookmarks.map { ($0.displayTitle, $0.url) })
                 }
             }
-            .padding(12)
+            .padding(isNarrow ? 12 : 24)
         }
-        .background(Color(.systemBackground))
     }
 
     private func grid(_ pages: [(name: String, url: URL)]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
-            ForEach(pages, id: \.url) { page in
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: isNarrow ? 86 : 104), spacing: 10)], spacing: 10) {
+            ForEach(Array(pages.enumerated()), id: \.element.url) { index, page in
                 Button { open(page.url) } label: {
                     Text(page.name)
-                        .font(.subheadline.weight(.medium))
+                        .font(Theme.font(isNarrow ? 12 : 14))
                         .lineLimit(1)
                         .padding(.horizontal, 8)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .frame(maxWidth: .infinity, minHeight: isNarrow ? 44 : 52)
+                        .background(Theme.color(index), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }

@@ -3,18 +3,23 @@ import Foundation
 
 /// Một tab tách ra thành cửa sổ nổi, có thể kéo, đổi cỡ và thu thành bong bóng.
 struct FloatingWindow: Codable, Equatable, Identifiable {
-    static let minimumSize = CGSize(width: 200, height: 180)
+    static let minimumSize = CGSize(width: 200, height: 220)
     static let bubbleSize: CGFloat = 56
 
     let id: UUID
     var frame: CGRect
     var isMinimized = false
 
-    /// Cửa sổ mới lệch dần để không đè khít lên nhau.
+    init(id: UUID, frame: CGRect) {
+        self.id = id
+        self.frame = frame
+    }
+
+    /// Cửa sổ mới nằm góc dưới bên phải màn hình iPhone, lệch dần để không đè khít lên nhau.
     init(id: UUID, order: Int) {
         self.id = id
         let step = CGFloat(order % 5) * 28
-        frame = CGRect(x: 40 + step, y: 60 + step, width: 280, height: 360)
+        frame = CGRect(x: 130 - step, y: 280 - step, width: 232, height: 320)
     }
 
     func moved(by translation: CGSize) -> FloatingWindow {

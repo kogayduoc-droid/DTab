@@ -53,6 +53,16 @@ final class PaneTests: XCTestCase {
         XCTAssertEqual(panes.visible, [ids[3]])
     }
 
+    func testReplacingKeepsThePlace() {
+        var panes = PaneArrangement(first: ids[0])
+        panes.setCapacity(2, tabs: Array(ids[0..<2]))
+        panes.replace(ids[1], with: ids[2])
+        XCTAssertEqual(panes.visible, [ids[0], ids[2]])
+        XCTAssertEqual(panes.focused, ids[2])
+        panes.replace(ids[2], with: ids[0])
+        XCTAssertEqual(panes.visible, [ids[0], ids[2]], "Một tab không được nằm ở hai ô")
+    }
+
     func testRemovingUsesHiddenTabThenShrinks() {
         var panes = PaneArrangement(first: ids[0])
         panes.setCapacity(2, tabs: Array(ids[0..<3]))
