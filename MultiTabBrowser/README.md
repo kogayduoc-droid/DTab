@@ -28,9 +28,8 @@ Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng 
 **Có máy Mac:** mở `dtab.xcodeproj` bằng Xcode 16 trở lên, chọn Team ở mục Signing & Capabilities,
 cắm iPhone rồi bấm Run.
 
-**Không có máy Mac:** vào tab Actions trên GitHub, mở lần chạy "Build dtab (iOS)" mới nhất, tải
-`dtab-unsigned-ipa` và giải nén để lấy file `.ipa`. File này chưa ký, cần cài bằng Sideloadly hoặc
-AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn sau 7 ngày và phải cài lại.
+**Không có máy Mac:** tải file `.ipa` ở [trang Releases](https://github.com/kogayduoc-droid/DTab/releases/latest).
+File này chưa ký, cần cài bằng Sideloadly hoặc AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn sau 7 ngày và phải cài lại.
 
 ## Giới hạn
 
@@ -51,3 +50,8 @@ AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn
 - `dtab/Resources/Readability.txt`: Mozilla Readability 0.6.0, giấy phép Apache 2.0.
 - `dtab/Views`: giao diện SwiftUI.
 - `dtabTests`: có test chạy webview thật để kiểm tra các tab chạy song song.
+
+## Ra bản mới
+
+Tăng `MARKETING_VERSION` trong project, viết lại `docs/release-notes.md` rồi đẩy lên `main`. Khi test đạt,
+GitHub tự tạo release kèm file `.ipa`. Nếu số phiên bản đã có release thì bước này được bỏ qua.

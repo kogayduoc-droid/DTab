@@ -23,6 +23,8 @@ jobs:
     # Máy Intel ít phải chờ hơn máy arm64. File IPA vẫn được build cho iPhone như thường.
     runs-on: macos-15-intel
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.ipa.outputs.version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -45,6 +47,7 @@ jobs:
           grep -aoE "[A-Za-z]+\.swift:[0-9]+.* error: .*" build.log | sort -u | head -10 | sed 's/^/::error::/'
 
       - name: Build unsigned IPA
+        id: ipa
         run: |
           set -o pipefail
           xcodebuild build -project dtab.xcodeproj -scheme dtab -configuration Release \
@@ -57,9 +60,42 @@ jobs:
             exit 1
           fi
           (cd build && zip -qry dtab-unsigned.ipa Payload)
+          version=$(plutil -extract CFBundleShortVersionString raw build/Payload/dtab.app/Info.plist)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
           name: dtab-unsigned-ipa
           path: MultiTabBrowser/build/dtab-unsigned.ipa
           if-no-files-found: error
+
+  # Tạo release khi main có số phiên bản mới. Muốn ra bản mới thì tăng MARKETING_VERSION.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dtab-unsigned-ipa
+
+      - name: Create release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::Release $TAG đã có, bỏ qua."
+            exit 0
+          fi
+          mv dtab-unsigned.ipa "dtab-$TAG.ipa"
+          gh release create "$TAG" "dtab-$TAG.ipa" --target "$GITHUB_SHA" \
+            --title "dtab ${TAG#v}" --notes-file MultiTabBrowser/docs/release-notes.md
