@@ -31,13 +31,6 @@ struct BrowserView: View {
     @State private var note: String?
     @State private var pendingNote: Task<Void, Never>?
 
-    init() {  // TEMP
-        let panel = UserDefaults.standard.string(forKey: "TEMP-panel")
-        _showsGrid = State(initialValue: panel == "grid")
-        _showsMore = State(initialValue: panel == "more")
-        _isSearching = State(initialValue: panel == "search")
-    }
-
     /// iPhone nằm ngang: gộp hết nút vào một hàng để nhường chỗ cho trang web.
     private var isShort: Bool { verticalSizeClass == .compact }
     private var isWide: Bool { horizontalSizeClass == .regular && !isShort }

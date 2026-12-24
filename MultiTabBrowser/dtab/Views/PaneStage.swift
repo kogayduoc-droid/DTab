@@ -290,7 +290,7 @@ private struct WebViewHost: UIViewRepresentable {
             super.layoutSubviews()
             // Khi xem video toàn màn hình, WebKit đang giữ webview ở cửa sổ khác.
             guard bounds.width > 0, bounds.height > 0, let webView, webView.superview === self else { return }
-            let scale = min(1, max(0.6, bounds.width / 340))
+            let scale = min(1, max(0.55, bounds.width / 340))
             webView.transform = CGAffineTransform(scaleX: scale, y: scale)
             webView.bounds.size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
             webView.center = CGPoint(x: bounds.midX, y: bounds.midY)
