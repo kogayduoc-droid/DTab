@@ -1,5 +1,5 @@
 import XCTest
-@testable import DaTab
+@testable import dtab
 
 final class AddressParserTests: XCTestCase {
     func testAddresses() {

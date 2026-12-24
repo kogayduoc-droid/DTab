@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 import XCTest
-@testable import DaTab
+@testable import dtab
 
 /// Chạy webview thật trong cửa sổ thật để kiểm tra lời hứa chính của app: mọi tab đều chạy.
 @MainActor

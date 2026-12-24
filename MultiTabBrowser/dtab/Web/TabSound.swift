@@ -22,7 +22,7 @@ final class TabSound: NSObject {
         self.webView = webView
         self.controller = controller
         super.init()
-        controller.add(WeakHandler(self), name: "daTabFrame")
+        controller.add(WeakHandler(self), name: "dtabFrame")
         installScript()
     }
 
@@ -35,7 +35,7 @@ final class TabSound: NSObject {
             // Tên có "__" là hàm gốc của WebKit. Bản Swift tương ứng kéo theo libswiftWebKit.dylib,
             // thư viện mà một số bản iOS không có, làm app văng ngay khi mở.
             webView?.__evaluateJavaScript(
-                "window.__daTabSetSound?.(\(state.arguments))", inFrame: frame, in: .page, completionHandler: nil
+                "window.__dtabSetSound?.(\(state.arguments))", inFrame: frame, in: .page, completionHandler: nil
             )
         }
     }
@@ -57,7 +57,7 @@ final class TabSound: NSObject {
 
     private static let source = """
     (() => {
-      if (window.__daTabSetSound) return;
+      if (window.__dtabSetSound) return;
       let muted = false, mixes = false, settlingUntil = 0;
       const known = new Set();      // WeakRef tới các thẻ đã gặp, kể cả thẻ không nằm trong DOM
       const seen = new WeakSet();
@@ -120,10 +120,10 @@ final class TabSound: NSObject {
         };
       }
 
-      Object.defineProperty(window, '__daTabSetSound', { value: setSound });
+      Object.defineProperty(window, '__dtabSetSound', { value: setSound });
       setSound(INITIAL_STATE);
       settlingUntil = 0;
-      window.webkit.messageHandlers.daTabFrame.postMessage(null);
+      window.webkit.messageHandlers.dtabFrame.postMessage(null);
     })();
     """
 

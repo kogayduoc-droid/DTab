@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DaTabApp: App {
+struct DtabApp: App {
     @StateObject private var store = BrowserStore()
     @Environment(\.scenePhase) private var scenePhase
 

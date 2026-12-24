@@ -1,4 +1,4 @@
-# Đa Tab
+# dtab
 
 Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng một lúc.
 
@@ -13,11 +13,11 @@ Trình duyệt cho iPhone và iPad (iOS 16 trở lên) chạy nhiều tab cùng 
 
 ## Cài lên iPhone
 
-**Có máy Mac:** mở `DaTab.xcodeproj` bằng Xcode 16 trở lên, chọn Team ở mục Signing & Capabilities,
+**Có máy Mac:** mở `dtab.xcodeproj` bằng Xcode 16 trở lên, chọn Team ở mục Signing & Capabilities,
 cắm iPhone rồi bấm Run.
 
-**Không có máy Mac:** vào tab Actions trên GitHub, mở lần chạy "Build Da Tab (iOS)" mới nhất, tải
-`DaTab-unsigned-ipa` và giải nén để lấy file `.ipa`. File này chưa ký, cần cài bằng Sideloadly hoặc
+**Không có máy Mac:** vào tab Actions trên GitHub, mở lần chạy "Build dtab (iOS)" mới nhất, tải
+`dtab-unsigned-ipa` và giải nén để lấy file `.ipa`. File này chưa ký, cần cài bằng Sideloadly hoặc
 AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn sau 7 ngày và phải cài lại.
 
 ## Giới hạn
@@ -30,7 +30,7 @@ AltStore với Apple ID của bạn. Với Apple ID miễn phí, app hết hạn
 
 ## Cấu trúc
 
-- `DaTab/Model`: danh sách tab, bố cục ô, thanh địa chỉ, lưu phiên.
-- `DaTab/Web`: webview của từng tab, âm thanh, hộp thoại.
-- `DaTab/Views`: giao diện SwiftUI.
-- `DaTabTests`: có test chạy webview thật để kiểm tra các tab chạy song song.
+- `dtab/Model`: danh sách tab, bố cục ô, thanh địa chỉ, lưu phiên.
+- `dtab/Web`: webview của từng tab, âm thanh, hộp thoại.
+- `dtab/Views`: giao diện SwiftUI.
+- `dtabTests`: có test chạy webview thật để kiểm tra các tab chạy song song.
