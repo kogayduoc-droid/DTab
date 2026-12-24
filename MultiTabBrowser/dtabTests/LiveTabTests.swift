@@ -316,7 +316,7 @@ final class LiveTabTests: XCTestCase {
             XCTAssertGreaterThan(rules, 100)
         }
         let tab = store.focusedTab
-        try await loadPage("<div class='adsbygoogle' style='height:50px'>QC</div><p>Nội dung</p>", in: tab)
+        try await loadPage("<div class='AdSense' style='height:50px'>QC</div><p>Nội dung</p>", in: tab)
         let hidden = try await tab.webView.evaluateJavaScript(
             "[...document.querySelectorAll('div, p')].map((node) => node.offsetHeight === 0)"
         ) as? [Bool]
@@ -380,9 +380,12 @@ final class LiveTabTests: XCTestCase {
     // MARK: Tiện ích
 
     /// Một tiện ích Chrome thật (đóng gói CRX3) có content script hỏi service worker số tab đang mở.
-    func testExtensionRuns() async throws {
+    func testExtensionRuns() async throws { try await runExtension(Self.extensionZip, id: "a") }
+    func testExtensionRunsWithScripts() async throws { try await runExtension(Self.extensionZip2, id: "b") }
+
+    private func runExtension(_ source: String, id: String) async throws {
         guard #available(iOS 18.4, *) else { throw XCTSkip("Cần iOS 18.4") }
-        let zip = try XCTUnwrap(Data(base64Encoded: Self.extensionZip))
+        let zip = try XCTUnwrap(Data(base64Encoded: source))
         let header = Data([0x43, 0x72, 0x32, 0x34, 3, 0, 0, 0, 5, 0, 0, 0, 1, 2, 3, 4, 5])
         let archive = try XCTUnwrap(ExtensionPackage.zip(from: header + zip))
         XCTAssertEqual(archive, zip)
@@ -393,7 +396,7 @@ final class LiveTabTests: XCTestCase {
         await host.attach(to: store)
         let package = try await host.load(file)
         XCTAssertEqual(package.displayName, "Thử")
-        try host.activate(package, id: "test")
+        try host.activate(package, id: id)
         let tab = store.newTab()
         store.newTab(profile: .incognito)
         try await loadPage("<p>x</p>", in: tab)
@@ -405,19 +408,42 @@ final class LiveTabTests: XCTestCase {
             ) as? [String]
             if state?.last != "" { break }
         }
+        let context = try XCTUnwrap(host.controller.extensionContexts.first)
+        print("REPORT ext \(id): \(String(describing: state)) errors=\(context.errors + package.errors) tabs=\(context.openTabs.count)")
+        let problem = try await tab.webView.evaluateJavaScript("document.documentElement.dataset.error ?? ''") as? String
+        print("REPORT ext \(id) js: \(problem ?? "")")
+        let failure: (any Error)? = await withCheckedContinuation { done in
+            context.loadBackgroundContent { done.resume(returning: $0) }
+        }
+        print("REPORT ext \(id) background: \(String(describing: failure))")
+        try host.controller.unload(context)
         XCTAssertEqual(state, ["on", "2"], "Tiện ích phải thấy hai tab thường, không thấy tab riêng tư")
     }
 
     private static let extensionZip = """
-    UEsDBBQAAAAIABI+mF3fGta+swAAABUBAAANAAAAbWFuaWZlc3QuanNvbmWPMQ6DMAxFr1J5RBUUVV0Ye4ZuLUIhGAiQBMWGDhF3bwJDpXaznp
+    UEsDBBQAAAAIADlImF3fGta+swAAABUBAAANAAAAbWFuaWZlc3QuanNvbmWPMQ6DMAxFr1J5RBUUVV0Ye4ZuLUIhGAiQBMWGDhF3bwJDpXaznp
     /8vz1oYVSLxNWKjpQ1UJyu5xMYoTGM8OhfS47YQGBfA/L0EsmMTiuKkAJ9ArF1osO4YlETlGHobTj+KyZFliVZsgu1kGPn7GKasPJA6FYlsXpb
-    N6KLYXWXDgRbUIXko4CHBluxTFyx4mlveo9FxU3vorSG0XBF0qmZ90wfXmXZ43+B4UAyppRbuX0AUEsDBBQAAAAIABI+mF1vFvUjaAAAAHoAAA
+    N6KLYXWXDgRbUIXko4CHBluxTFyx4mlveo9FxU3vorSG0XBF0qmZ90wfXmXZ43+B4UAyppRbuX0AUEsDBBQAAAAIADlImF1vFvUjaAAAAHoAAA
     AFAAAAYmcuanMli1EKg0AMBa+SzyxILrC0J2gPsdWHK2hsk+yHiHfXtl8Dw0xfbV0g1jSmi6s+4V5GSBmGx+QBhTEvHXlHhve8Jbrdaaf+/0V5
-    uXwabOP9SBIVyvEtfi2HzNAxakr5MtFMKawh05HyCVBLAwQUAAAACAASPphdUQO/3FsAAACIAAAABAAAAGMuanOFjDEKwCAQBL9iZ2z8gCRdyj
-    zC6BKFeIJ3gs+PkPSpZgeWiTX0AhIbv7HfeN2LZ4jFEBDnSmpVupJ2KqRWC2zrJHmSQfEAs7+w6KGNlQRa5n1T8S8u/uTZJeMeUEsBAhQDFAAA
-    AAgAEj6YXd8a1r6zAAAAFQEAAA0AAAAAAAAAAAAAAIABAAAAAG1hbmlmZXN0Lmpzb25QSwECFAMUAAAACAASPphdbxb1I2gAAAB6AAAABQAAAA
-    AAAAAAAAAAgAHeAAAAYmcuanNQSwECFAMUAAAACAASPphdUQO/3FsAAACIAAAABAAAAAAAAAAAAAAAgAFpAQAAYy5qc1BLBQYAAAAAAwADAKAA
-    AADmAQAAAAA=
+    uXwabOP9SBIVyvEtfi2HzNAxakr5MtFMKawh05HyCVBLAwQUAAAACAA5SJhdDqXukNkAAAB7AQAABAAAAGMuanONUL1qAzEM3u8p1OlkUo5AR9
+    fdOhYK6Qu4ti4xJDLYMkko9+5V7e7tYllC359iDu1CLEv8/byeafRefCVZ6CbENWUGB3Pm2U7o650DoAH3Al8TwJoL4JkEku7srZZnePqpu53p
+    CwAhcxV9G4vu+KtP2p1KvtBSdJa0VuL4RrX6I+F8m80SvIQTIg0diH86LUWNODhISXxUnIXN2C6fVsAh/uAcNI60JqZo/kMr/rMqa4dbKCStsD
+    J33hGE6QrvmiVVQoyZh2PFfmiu3KTPHvUke9P9bNNm0NhvUEsBAhQDFAAAAAgAOUiYXd8a1r6zAAAAFQEAAA0AAAAAAAAAAAAAAIABAAAAAG1h
+    bmlmZXN0Lmpzb25QSwECFAMUAAAACAA5SJhdbxb1I2gAAAB6AAAABQAAAAAAAAAAAAAAgAHeAAAAYmcuanNQSwECFAMUAAAACAA5SJhdDqXukN
+    kAAAB7AQAABAAAAAAAAAAAAAAAgAFpAQAAYy5qc1BLBQYAAAAAAwADAKAAAABkAgAAAAA=
+    """.replacingOccurrences(of: "\n", with: "")
+
+    private static let extensionZip2 = """
+    UEsDBBQAAAAIADlImF2t99sAqQAAABABAAANAAAAbWFuaWZlc3QuanNvbmWPwQ6CMAyGX4X0SAxIjBePPoM3JWSMAkO2ka14WXh3O3bQ6K35+u
+    X/2wBaGNWjp+aFzitr4JKdDhkYoZFHuI2PtULsgNnHgKo4RrKg08pH6JnewZN1YsC4ItF6qHkYLYf/ivmlLPMy34VWyOfg7Go6XgXw0qmFktYO
+    xcQpG1tCUuoO0GEv1pkaUjTvR17jjeKsIYrSGkJDzVdO4C9JjvjfPSUkU029vQFQSwMEFAAAAAgAOUiYXW8W9SNoAAAAegAAAAUAAABiZy5qcy
+    WLUQqDQAwFr5LPLEgusLQnaA+x1YcraGyT7IeId9e2XwPDTF9tXSDWNKaLqz7hXkZIGYbH5AGFMS8deUeG97wlut1pp/7/RXm5fBps4/1IEhXK
+    8S1+LYfM0DFqSvky0UwprCHTkfIJUEsDBBQAAAAIADlImF0Ope6Q2QAAAHsBAAAEAAAAYy5qc41QvWoDMQze7ynU6WRSjkBH1906FgrpC7i2Lj
+    EkMtgySSj37lXt7u1iWULfn2IO7UIsS/z9vJ5p9F58JVnoJsQ1ZQYHc+bZTujrnQOgAfcCXxPAmgvgmQSS7uytlmd4+qm7nekLACFzFX0bi+74
+    q0/anUq+0FJ0lrRW4vhGtfoj4XybzRK8hBMiDR2IfzotRY04OEhJfFSchc3YLp9WwCH+4Bw0jrQmpmj+Qyv+syprh1soJK2wMnfeEYTpCu+aJV
+    VCjJmHY8V+aK7cpM8e9SR70/1s02bQ2G9QSwECFAMUAAAACAA5SJhdrffbAKkAAAAQAQAADQAAAAAAAAAAAAAAgAEAAAAAbWFuaWZlc3QuanNv
+    blBLAQIUAxQAAAAIADlImF1vFvUjaAAAAHoAAAAFAAAAAAAAAAAAAACAAdQAAABiZy5qc1BLAQIUAxQAAAAIADlImF0Ope6Q2QAAAHsBAAAEAA
+    AAAAAAAAAAAACAAV8BAABjLmpzUEsFBgAAAAADAAMAoAAAAFoCAAAAAA==
     """.replacingOccurrences(of: "\n", with: "")
 
     // MARK: Trợ giúp

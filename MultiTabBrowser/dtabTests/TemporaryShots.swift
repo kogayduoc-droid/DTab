@@ -43,7 +43,7 @@ final class TemporaryShots: XCTestCase {
     private func shot(_ name: String, wait: UInt64) async throws {
         try await Task.sleep(nanoseconds: wait * 1_000_000_000)
         try name.write(toFile: "/tmp/dtab-shot", atomically: true, encoding: .utf8)
-        for _ in 0..<40 where FileManager.default.fileExists(atPath: "/tmp/dtab-shot") {
+        for _ in 0..<400 where FileManager.default.fileExists(atPath: "/tmp/dtab-shot") {
             try await Task.sleep(nanoseconds: 250_000_000)
         }
     }
