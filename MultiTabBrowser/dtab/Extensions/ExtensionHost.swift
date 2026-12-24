@@ -13,6 +13,12 @@ final class ExtensionHost: NSObject, ObservableObject {
         var isEnabled = true
     }
 
+    /// Đối tượng lỗi của WebKit cho tiện ích bị hỏng trên iOS 18: chỉ đọc nội dung là app văng.
+    /// Vì vậy không bao giờ chuyển tiếp nó, mà dùng lỗi này.
+    struct Unsupported: LocalizedError {
+        var errorDescription: String? { "Tiện ích này không hợp lệ hoặc dùng tính năng iOS chưa hỗ trợ." }
+    }
+
     static let shared = ExtensionHost(folder: URL.applicationSupportDirectory.appendingPathComponent("Extensions"))
 
     let controller = WKWebExtensionController()
@@ -156,11 +162,11 @@ final class ExtensionHost: NSObject, ObservableObject {
     func load(_ package: URL) async throws -> WKWebExtension {
         // Hàm gốc, vì cùng lý do với `PageScripts.runInAllFrames`.
         try await withCheckedThrowingContinuation { continuation in
-            WKWebExtension.__extension(withResourceBaseURL: package) { result, error in
+            WKWebExtension.__extension(withResourceBaseURL: package) { result, _ in
                 if let result {
                     continuation.resume(returning: result)
                 } else {
-                    continuation.resume(throwing: error ?? CocoaError(.fileReadCorruptFile))
+                    continuation.resume(throwing: Unsupported())
                 }
             }
         }
@@ -176,7 +182,7 @@ final class ExtensionHost: NSObject, ObservableObject {
         for pattern in package.allRequestedMatchPatterns {
             context.setPermissionStatus(.grantedExplicitly, for: pattern)
         }
-        try controller.load(context)
+        do { try controller.load(context) } catch { throw Unsupported() }
         contexts[id] = context
         if package.hasBackgroundContent { context.loadBackgroundContent { _ in } }
     }

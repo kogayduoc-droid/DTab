@@ -41,7 +41,7 @@ jobs:
            fi; done) > /dev/null 2>&1 &
           xcodebuild test -project dtab.xcodeproj -scheme dtab \
             -destination "id=$device" -derivedDataPath build/test \
-            -only-testing:dtabTests/TemporaryShots/testRealExtensions -only-testing:dtabTests/LiveTabTests/testExtensionRuns -only-testing:dtabTests/LiveTabTests/testExtensionRunsWithScripts \
+            -only-testing:dtabTests/TemporaryShots -only-testing:dtabTests/LiveTabTests/testExtensionRuns -only-testing:dtabTests/LiveTabTests/testExtensionRunsWithScripts \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | xcbeautify --renderer github-actions
 
       - name: Temporary report

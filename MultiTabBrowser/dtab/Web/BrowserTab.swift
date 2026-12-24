@@ -429,7 +429,9 @@ extension BrowserTab: WKUIDelegate {
         guard let url = element.linkURL, url.isWebPage else { return completionHandler(nil) }
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
             func item(_ title: String, _ icon: String, _ target: LinkTarget) -> UIAction {
-                UIAction(title: title, image: UIImage(systemName: icon)) { _ in self?.onOpenLink(url, target) }
+                UIAction(title: title, image: UIImage(systemName: icon)) { _ in
+                    MainActor.assumeIsolated { self?.onOpenLink(url, target) }
+                }
             }
             return UIMenu(children: [
                 item("Mở trong tab mới", "plus.square.on.square", .tab),

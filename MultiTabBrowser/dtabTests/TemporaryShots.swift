@@ -70,7 +70,7 @@ final class TemporaryShots: XCTestCase {
                 try await Task.sleep(nanoseconds: 8_000_000_000)
                 let look = try await tab.webView.evaluateJavaScript("getComputedStyle(document.body).backgroundColor + document.documentElement.outerHTML.slice(0, 200)") as? String
                 let context = try XCTUnwrap(host.controller.extensionContexts.first)
-                print("REPORT real \(page.suffix(40)): \(package.displayName ?? "") \(data.count)b look=\((look ?? "").replacingOccurrences(of: "\n", with: " ")) errors=\((context.errors + package.errors).map(\.localizedDescription))")
+                print("REPORT real \(page.suffix(40)): \(package.displayName ?? "") \(data.count)b look=\((look ?? "").replacingOccurrences(of: "\n", with: " ")) errors=\(context.errors.count + package.errors.count)")
                 try host.controller.unload(context)
             } catch {
                 print("REPORT real \(page.suffix(40)) THROWS \(error)")

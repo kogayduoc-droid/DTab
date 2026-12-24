@@ -71,14 +71,14 @@ enum ExtensionPackage {
         try useBackgroundPage(in: folder)
     }
 
-    /// WebKit không nạp được phần nền dạng service worker trong app thường, nhưng chạy được trang nền.
-    /// Phần lớn tiện ích Chrome chạy được ở cả hai kiểu, nên đổi khai báo lúc cài.
+    /// Đổi khai báo phần nền sang dạng iOS chạy được: một trang nền không thường trực.
+    /// WebKit không nạp được service worker trong app thường, còn iOS từ chối trang nền thường trực.
     private static func useBackgroundPage(in folder: URL) throws {
         let file = folder.appendingPathComponent("manifest.json")
         guard var manifest = try? JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
-              var background = manifest["background"] as? [String: Any],
-              let worker = background.removeValue(forKey: "service_worker") as? String else { return }
-        if background["scripts"] == nil && background["page"] == nil { background["scripts"] = [worker] }
+              var background = manifest["background"] as? [String: Any] else { return }
+        let worker = background.removeValue(forKey: "service_worker") as? String
+        if let worker, background["scripts"] == nil, background["page"] == nil { background["scripts"] = [worker] }
         background["preferred_environment"] = nil
         background["persistent"] = false
         manifest["background"] = background

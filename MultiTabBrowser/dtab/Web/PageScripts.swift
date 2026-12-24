@@ -31,7 +31,7 @@ final class PageScripts: NSObject {
         guard sound != newSound else { return }
         sound = newSound
         install()
-        runInAllFrames("window.__dtabSetSound?.(\(sound.arguments))")
+        runInAllFrames("window.__dtabSetSound?.(\(sound.arguments))", in: .page)
     }
 
     func apply(_ newSettings: AppSettings.Values) {
@@ -47,7 +47,7 @@ final class PageScripts: NSObject {
     /// iOS dừng video khi app ra nền; script sẽ cho phát tiếp ngay sau đó.
     func keepPlaying() {
         guard settings.playsInBackground else { return }
-        runInAllFrames("window.__dtabKeepPlaying?.()")
+        runInAllFrames("window.__dtabKeepPlaying?.()", in: .page)
     }
 
     /// Bật hoặc tắt PiP cho video lớn nhất đang phát. `completion` nhận false khi trang không có video phù hợp.
@@ -55,7 +55,7 @@ final class PageScripts: NSObject {
         var remaining = frames
         func tryNext() {
             guard let webView, !remaining.isEmpty else { return completion(false) }
-            webView.__evaluateJavaScript(Self.pictureInPicture, inFrame: remaining.removeFirst(), in: WKContentWorld.page) { value, _ in
+            webView.__evaluateJavaScript(Self.pictureInPicture, inFrame: remaining.removeFirst(), in: .page) { value, _ in
                 if value as? Bool == true { completion(true) } else { tryNext() }
             }
         }
@@ -64,7 +64,7 @@ final class PageScripts: NSObject {
 
     /// Tên có "__" là hàm gốc của WebKit. Bản Swift tương ứng kéo theo libswiftWebKit.dylib,
     /// thư viện mà một số bản iOS không có, làm app văng ngay khi mở.
-    private func runInAllFrames(_ source: String, in world: WKContentWorld = .page) {
+    private func runInAllFrames(_ source: String, in world: WKContentWorld) {
         // Gọi từ app được WebKit coi là thao tác của người dùng, nên bật tiếng lại không làm video dừng.
         for frame in frames {
             webView?.__evaluateJavaScript(source, inFrame: frame, in: world, completionHandler: nil)

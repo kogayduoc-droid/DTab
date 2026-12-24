@@ -407,7 +407,7 @@ final class LiveTabTests: XCTestCase {
             if state?.last != "" { break }
         }
         let context = try XCTUnwrap(host.controller.extensionContexts.first)
-        print("REPORT ext \(id): \(String(describing: state)) errors=\((context.errors + package.errors).map(\.localizedDescription)) tabs=\(context.openTabs.count)")
+        print("REPORT ext \(id): \(String(describing: state)) errors=\(context.errors.count + package.errors.count) tabs=\(context.openTabs.count)")
         let problem = try await tab.webView.evaluateJavaScript("document.documentElement.dataset.error ?? ''") as? String
         print("REPORT ext \(id) js: \(problem ?? "")")
         try host.controller.unload(context)
