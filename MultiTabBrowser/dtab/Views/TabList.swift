@@ -34,6 +34,7 @@ struct TabList: View {
             }
         }
         .listStyle(.sidebar)
+        .themedList()
         .navigationTitle("Tab")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Tên nhóm", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
@@ -49,8 +50,8 @@ struct TabList: View {
                 store.selectGroup(group.id)
             } label: {
                 Text(group.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(group.id == store.groupID ? Color.accentColor : Color.secondary)
+                    .font(Theme.font(14, bold: true))
+                    .foregroundStyle(group.id == store.groupID ? Theme.ink : Theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -96,11 +97,11 @@ private struct TabRow: View {
             Button(action: select) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        TabBadges(tab: tab).font(.caption)
+                        TabBadges(tab: tab).font(.system(size: 12))
                         Text(tab.displayTitle).lineLimit(1)
                     }
                     if let site = tab.url?.siteName {
-                        Text(site).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(site).font(Theme.font(12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
@@ -113,20 +114,8 @@ private struct TabRow: View {
             .accessibilityLabel("Đóng \(tab.displayTitle)")
         }
         .buttonStyle(.plain)
-        .listRowBackground(isFocused ? Color.accentColor.opacity(0.2) : nil)
-        .contextMenu {
-            Menu("Chuyển sang nhóm") {
-                ForEach(store.groups.filter { $0.id != tab.groupID }) { group in
-                    Button(group.name) { store.move(tab, to: group.id) }
-                }
-            }
-            .disabled(store.groups.count < 2)
-            if store.group.isFloating(tab.id) {
-                Button("Gắn vào ô") { store.dock(tab) }
-            } else {
-                Button("Tách thành cửa sổ nổi") { store.float(tab) }
-            }
-        }
+        .listRowBackground(isFocused ? Theme.color(tab.colorIndex) : Theme.glass)
+        .contextMenu { TabActions(tab: tab) }
     }
 }
 

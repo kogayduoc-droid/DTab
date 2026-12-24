@@ -154,6 +154,24 @@ final class BrowserStore: ObservableObject {
         setPaneCount(1)
     }
 
+    func canSwap(_ tab: BrowserTab) -> Bool { !tab.isBlank || nextHidden(after: tab) != nil }
+
+    /// Thay tab trong một ô hoặc cửa sổ bằng tab đang ẩn kế tiếp; hết tab ẩn thì mở tab mới.
+    func swap(_ tab: BrowserTab) {
+        guard canSwap(tab) else { return }
+        let next = nextHidden(after: tab) ?? addBlank(to: groupID)
+        group.replace(tab.id, with: next.id)
+        removeHiddenBlanks()
+        refresh()
+    }
+
+    /// Đi vòng theo thứ tự tab trong nhóm.
+    private func nextHidden(after tab: BrowserTab) -> BrowserTab? {
+        let list = groupTabs
+        let start = list.firstIndex { $0 === tab } ?? 0
+        return (list[start...] + list[..<start]).dropFirst().first { !isVisible($0) && !group.isFloating($0.id) }
+    }
+
     // MARK: Cửa sổ nổi
 
     func float(_ tab: BrowserTab) {
@@ -168,6 +186,29 @@ final class BrowserStore: ObservableObject {
         group.dock(tab.id)
         removeHiddenBlanks()
         refresh()
+    }
+
+    /// Mở cửa sổ nổi với tab đang ẩn kế tiếp, để xem mà không rời trang hiện tại.
+    func popUp() {
+        guard let next = nextHidden(after: focusedTab) else {
+            newTab(floating: true)
+            return
+        }
+        group.float(next.id, docked: docked(in: group).filter { $0 != next.id })
+        refresh()
+    }
+
+    /// Cất cửa sổ nổi; tab vẫn còn trong danh sách.
+    func closeWindow(_ tab: BrowserTab) {
+        guard !tab.isBlank else { return close(tab) }
+        group.dropFloat(tab.id)
+        refresh()
+    }
+
+    /// Đưa cửa sổ nổi ra thành trang chính, chiếm cả màn hình.
+    func enlarge(_ tab: BrowserTab) {
+        dock(tab)
+        maximize(tab)
     }
 
     func minimize(_ tab: BrowserTab) {
@@ -264,11 +305,13 @@ final class BrowserStore: ObservableObject {
         refresh()
     }
 
-    private func addBlank(to group: UUID) {
+    @discardableResult
+    private func addBlank(to group: UUID) -> BrowserTab {
         let tab = BrowserTab()
         tab.groupID = group
         connect(tab)
         tabs.append(tab)
+        return tab
     }
 
     /// Bỏ các tab trống được tạo ra chỉ để lấp ô.

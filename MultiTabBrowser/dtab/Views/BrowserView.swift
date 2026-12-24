@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct BrowserView: View {
     enum Sheet: Identifiable {
@@ -21,74 +22,47 @@ struct BrowserView: View {
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFullScreen = false
+    @State private var isSearching = false
+    @State private var showsGrid = false
+    @State private var showsMore = false
     @State private var sheet: Sheet?
+    @State private var note: String?
+    @State private var pendingNote: Task<Void, Never>?
+
+    init() {  // TEMP
+        let panel = UserDefaults.standard.string(forKey: "TEMP-panel")
+        _showsGrid = State(initialValue: panel == "grid")
+        _showsMore = State(initialValue: panel == "more")
+        _isSearching = State(initialValue: panel == "search")
+    }
 
     /// iPhone nằm ngang: gộp hết nút vào một hàng để nhường chỗ cho trang web.
     private var isShort: Bool { verticalSizeClass == .compact }
     private var isWide: Bool { horizontalSizeClass == .regular && !isShort }
-    private var showsSidebar: Bool { isWide && settings.values.showsSidebar }
+    private var showsSidebar: Bool { isWide && settings.values.showsSidebar && !isFullScreen }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !isFullScreen {
-                HStack(spacing: 8) {
-                    if isShort || isWide { NavigationButtons(tab: store.focusedTab) }
-                    // Mỗi tab một thanh riêng, để không bao giờ còn sót địa chỉ của tab trước.
-                    AddressBar(tab: store.focusedTab).id(store.focusedTab.id)
-                    if isShort || isWide {
-                        ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen, sheet: $sheet)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, isShort ? 2 : 6)
-                .zIndex(1)  // gợi ý địa chỉ xổ xuống, đè lên trang web
-                if !showsSidebar { TabStrip(openTabList: openTabList) }
-            }
-
-            HStack(spacing: 0) {
-                if showsSidebar && !isFullScreen {
-                    TabList(close: nil)
-                        .frame(width: 260)
-                        .overlay(alignment: .bottomTrailing) {
-                            BarButton(title: "Ẩn thanh bên", icon: "sidebar.leading", action: openTabList)
-                        }
-                    Divider()
-                }
-                PaneStage()
-            }
-
-            if !isFullScreen && !isShort && !isWide {
-                HStack {
-                    NavigationButtons(tab: store.focusedTab)
-                    Spacer()
-                    ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen, sheet: $sheet)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 2)
-            }
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .overlay(alignment: .bottomTrailing) {
-            if isFullScreen {
-                Button { isFullScreen = false } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.regularMaterial, in: Circle())
-                }
-                .padding(12)
-                .accessibilityLabel("Thoát toàn màn hình")
-            }
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            chrome(bottomInset: insets.bottom)
+                .background { Wallpaper().ignoresSafeArea() }
+                .environment(\.canvasSize, CGSize(
+                    width: proxy.size.width + insets.leading + insets.trailing,
+                    height: proxy.size.height + insets.top + insets.bottom
+                ))
         }
         .statusBarHidden(isFullScreen)
         // WKWebView tự né bàn phím; để SwiftUI né nữa thì trang bị đẩy hai lần.
         .ignoresSafeArea(.keyboard)
+        .onChange(of: store.focusedTab.id) { _ in isSearching = false }
+        .onChange(of: store.group.activeFloat) { if $0 != nil { showsGrid = false } }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .tabs:
                 NavigationStack {
-                    TabList { self.sheet = nil }.closable()
+                    TabList { showPage(); self.sheet = nil }.closable()
                 }
             case .library: LibraryView()
             case .downloads: DownloadsView()
@@ -99,92 +73,273 @@ struct BrowserView: View {
         }
     }
 
-    /// iPad có chỗ cho thanh bên; iPhone thì mở thành bảng.
-    private func openTabList() {
-        if isWide { settings.values.showsSidebar.toggle() } else { sheet = .tabs }
-    }
-}
-
-struct BarButton: View {
-    let title: String
-    let icon: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { BarIcon(name: icon) }
-            .accessibilityLabel(title)
-    }
-}
-
-struct BarIcon: View {
-    let name: String
-
-    var body: some View {
-        Image(systemName: name)
-            .font(.system(size: 18, weight: .medium))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-    }
-}
-
-private struct NavigationButtons: View {
-    @ObservedObject var tab: BrowserTab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            BarButton(title: "Quay lại", icon: "chevron.backward", action: tab.goBack)
-                .disabled(!tab.canGoBack)
-            BarButton(title: "Tiến tới", icon: "chevron.forward", action: tab.goForward)
-                .disabled(!tab.canGoForward)
-        }
-    }
-}
-
-private struct ActionButtons: View {
-    @EnvironmentObject private var store: BrowserStore
-    @ObservedObject var tab: BrowserTab
-    @Binding var isFullScreen: Bool
-    @Binding var sheet: BrowserView.Sheet?
-
-    private var isFloating: Bool { store.group.isFloating(tab.id) }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            BarButton(
-                title: isFloating ? "Gắn cửa sổ nổi vào ô" : "Tách thành cửa sổ nổi",
-                icon: isFloating ? "rectangle.inset.filled" : "macwindow.on.rectangle"
-            ) {
-                if isFloating { store.dock(tab) } else { store.float(tab) }
+    private func chrome(bottomInset: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            if !isFullScreen {
+                header
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
+                    .padding(.bottom, isShort ? 4 : 10)
+                    .zIndex(2)  // gợi ý địa chỉ xổ xuống, đè lên trang web
             }
 
-            Menu {
-                Picker("Số ô hiển thị", selection: Binding(
-                    get: { store.panes.capacity }, set: store.setPaneCount
-                )) {
-                    ForEach(PaneArrangement.capacities, id: \.self) { count in
-                        Label("\(count) ô", systemImage: Self.icon(for: count)).tag(count)
-                    }
+            HStack(spacing: 0) {
+                if showsSidebar {
+                    TabList(close: showPage)
+                        .frame(width: 260)
+                        .overlay(alignment: .bottomTrailing) {
+                            Button { settings.values.showsSidebar = false } label: {
+                                ToolLabel(title: "Ẩn thanh bên", icon: "sidebar.leading", showsTitle: false)
+                            }
+                            .padding(8)
+                        }
                 }
-            } label: {
-                BarIcon(name: Self.icon(for: store.panes.capacity))
-            }
-            .accessibilityLabel("Chia màn hình")
-            .accessibilityValue("\(store.panes.capacity) ô")
-
-            BarButton(title: "Toàn màn hình", icon: "arrow.up.left.and.arrow.down.right") {
-                isFullScreen = true
+                stage
             }
 
-            PageMenu(tab: tab, sheet: $sheet)
+            if !isFullScreen && !isShort {
+                if showsMore { moreBar(blurs: false).padding(.horizontal, 14).padding(.bottom, 8).zIndex(1) }
+                ToolBar(tab: store.focusedTab, showsTitles: true, showsGrid: $showsGrid, showsMore: $showsMore)
+                    .padding(6)
+                    .glass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal, 10)
+                    // Cách mép dưới màn hình 22pt, lấn một phần vùng vạch Home.
+                    .padding(.bottom, bottomInset > 22 ? 22 - bottomInset : 10)
+                    .zIndex(1)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .tint(Theme.ink)
+    }
+
+    // MARK: Hàng trên
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            NewTabButton(didOpen: showPage)
+            if isShort {
+                ToolBar(tab: store.focusedTab, showsTitles: false, showsGrid: $showsGrid, showsMore: $showsMore)
+                    .frame(maxWidth: 260)
+                    .padding(.vertical, 2)
+                    .glass(in: Capsule())
+            }
+            if !isSearching {
+                SiteLabel(tab: store.focusedTab, note: note) { setSearching(true) }
+            }
+            HStack(spacing: 0) {
+                if isSearching {
+                    // Mỗi tab một ô riêng, để không bao giờ còn sót địa chỉ của tab trước.
+                    AddressField(tab: store.focusedTab, didOpen: showPage) { setSearching(false) }
+                        .id(store.focusedTab.id)
+                }
+                Button { setSearching(!isSearching) } label: {
+                    Image(systemName: isSearching ? "xmark" : "magnifyingglass")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.glass, in: Circle())
+                        .contentShape(Circle())
+                }
+                .padding(2)
+                .accessibilityLabel(isSearching ? "Đóng tìm kiếm" : "Mở tìm kiếm")
+            }
+            .frame(maxWidth: isSearching ? .infinity : 44)
+            .glass(in: Capsule())
+        }
+        .frame(height: 44)
+    }
+
+    private func setSearching(_ value: Bool) {
+        guard value != isSearching else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { isSearching = value }
+    }
+
+    // MARK: Phần giữa
+
+    private var stage: some View {
+        ZStack {
+            PaneStage(isFullScreen: isFullScreen)
+                .padding(.horizontal, isFullScreen ? 0 : 14)
+                .padding(.top, isFullScreen ? 0 : 4)
+                .padding(.bottom, isFullScreen ? 0 : 14)
+                .allowsHitTesting(!showsGrid)
+                .accessibilityHidden(showsGrid)
+            if showsGrid && !isFullScreen {
+                TabGrid(close: showPage) { sheet = .tabs }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isShort && showsMore && !isFullScreen { moreBar(blurs: true).padding(.horizontal, 14) }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isFullScreen {
+                Button { isFullScreen = false } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .glass(in: Circle(), blurs: true)
+                }
+                .padding(12)
+                .accessibilityLabel("Thoát toàn màn hình")
+            }
         }
     }
 
-    private static func icon(for count: Int) -> String {
-        switch count {
-        case 1: return "rectangle"
-        case 2: return "rectangle.split.1x2"
-        case 4: return "rectangle.split.2x2"
-        default: return "rectangle.split.3x3"
+    private func moreBar(blurs: Bool) -> some View {
+        MoreBar(
+            tab: store.focusedTab, sheet: $sheet, isFullScreen: $isFullScreen,
+            canShowSidebar: isWide && !showsSidebar, done: showPage, notify: notify
+        )
+        .padding(6)
+        .glass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), blurs: blurs)
+        .frame(maxWidth: isWide ? 560 : .infinity, alignment: .trailing)
+    }
+
+    /// Đóng lưới tab và bảng "Thêm", trở về trang web.
+    private func showPage() {
+        showsGrid = false
+        showsMore = false
+    }
+
+    /// Báo ngắn ở hàng trên, tự biến mất.
+    private func notify(_ text: String) {
+        note = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        pendingNote?.cancel()
+        pendingNote = Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if !Task.isCancelled { note = nil }
         }
+    }
+}
+
+/// Đang ở trang nào. Bấm vào để gõ địa chỉ khác.
+private struct SiteLabel: View {
+    @ObservedObject var tab: BrowserTab
+    let note: String?
+    let edit: () -> Void
+
+    var body: some View {
+        Button(action: edit) {
+            HStack(spacing: 6) {
+                if note == nil, let icon {
+                    Image(systemName: icon.name)
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityLabel(icon.label)
+                }
+                Text(note ?? tab.url?.siteName ?? tab.displayTitle).font(Theme.font(14)).lineLimit(1)
+            }
+            .foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                if tab.isLoading {
+                    Capsule().fill(Theme.edge)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Theme.ink).frame(width: 90 * tab.progress)
+                        }
+                        .frame(width: 90, height: 3)
+                        .padding(.bottom, 3)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Bấm để tìm hoặc nhập địa chỉ")
+    }
+
+    private var icon: (name: String, label: String)? {
+        if tab.isPrivate { return ("eyeglasses", "Riêng tư") }
+        switch tab.url?.scheme {
+        case "https": return ("lock.fill", "Kết nối an toàn")
+        case "http": return ("exclamationmark.triangle.fill", "Kết nối không an toàn")
+        default: return nil
+        }
+    }
+}
+
+/// Lùi, tiến, tải lại, các tab, thêm.
+private struct ToolBar: View {
+    @ObservedObject var tab: BrowserTab
+    let showsTitles: Bool
+    @Binding var showsGrid: Bool
+    @Binding var showsMore: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button("Lùi", "chevron.left", isEnabled: tab.canGoBack) { showPage(); tab.goBack() }
+            button("Tiến", "chevron.right", isEnabled: tab.canGoForward) { showPage(); tab.goForward() }
+            if tab.isLoading {
+                button("Dừng", "xmark", action: tab.stop)
+            } else {
+                button("Tải lại", "arrow.clockwise", isEnabled: tab.url != nil) { showPage(); tab.reload() }
+            }
+            button("Các tab", "square.on.square", isOn: showsGrid) {
+                showsMore = false
+                showsGrid.toggle()
+            }
+            button("Thêm", "ellipsis", isOn: showsMore) { showsMore.toggle() }
+        }
+    }
+
+    private func showPage() {
+        showsGrid = false
+        showsMore = false
+    }
+
+    private func button(
+        _ title: String, _ icon: String, isEnabled: Bool = true, isOn: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            ToolLabel(title: title, icon: icon, showsTitle: showsTitles)
+                .frame(maxWidth: .infinity)
+                .background(isOn ? Theme.glass : .clear, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Hàng nút mở ra khi bấm "Thêm".
+private struct MoreBar: View {
+    @EnvironmentObject private var store: BrowserStore
+    @ObservedObject private var library = Library.shared
+    @ObservedObject var tab: BrowserTab
+    @Binding var sheet: BrowserView.Sheet?
+    @Binding var isFullScreen: Bool
+    let canShowSidebar: Bool
+    let done: () -> Void
+    let notify: (String) -> Void
+
+    private var isSplit: Bool { store.panes.capacity > 1 }
+    private var page: URL? { tab.url.flatMap { $0.isWebPage ? $0 : nil } }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { store.setPaneCount(isSplit ? 1 : 2); done() } label: {
+                ToolLabel(title: isSplit ? "Bỏ chia" : "Chia đôi", icon: isSplit ? "rectangle" : "rectangle.split.1x2")
+                    .frame(minWidth: 52)
+            }
+            Button { store.popUp(); done() } label: {
+                ToolLabel(title: "Tab nổi", icon: "pip").frame(minWidth: 52)
+            }
+            if let page {
+                ShareLink(item: page) { ToolLabel(title: "Chia sẻ", icon: "square.and.arrow.up") }
+                let isSaved = library.contains(page, in: .bookmarks)
+                Button {
+                    library.toggle(page, title: tab.title, in: .bookmarks)
+                    notify(isSaved ? "Đã bỏ khỏi dấu trang" : "Đã lưu vào dấu trang")
+                    done()
+                } label: {
+                    ToolLabel(title: isSaved ? "Đã lưu" : "Lưu", icon: isSaved ? "bookmark.fill" : "bookmark")
+                }
+            }
+            PageMenu(tab: tab, sheet: $sheet, isFullScreen: $isFullScreen, canShowSidebar: canShowSidebar)
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -14,6 +14,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     let profile: TabProfile
     /// Nhóm chứa tab, do `BrowserStore` đặt.
     var groupID = UUID()
+    /// Các tab lần lượt mang bốn màu.
+    let colorIndex: Int
+    private static var created = 0
 
     @Published private(set) var title: String
     @Published private(set) var url: URL?
@@ -90,6 +93,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         self.isPopup = isPopup
         self.id = id
         self.profile = profile
+        colorIndex = BrowserTab.created
+        BrowserTab.created += 1
         title = saved?.title ?? ""
         url = saved?.url
         isAsleep = saved?.url != nil
@@ -259,6 +264,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
                 title: "Không có video", message: "Hãy phát video trước rồi thử lại.", from: self.webView
             ) {}
         }
+    }
+
+    /// Ảnh nhỏ của trang cho lưới tab.
+    func snapshot(completion: @escaping (UIImage?) -> Void) {
+        guard !isBlank, !isAsleep, failure == nil else { return completion(nil) }
+        let configuration = WKSnapshotConfiguration()
+        configuration.snapshotWidth = 200
+        webView.takeSnapshot(with: configuration) { image, _ in completion(image) }
     }
 
     func find() { webView.findInteraction?.presentFindNavigator(showingReplace: false) }

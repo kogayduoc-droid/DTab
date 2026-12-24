@@ -36,7 +36,7 @@ struct LibraryView: View {
                                 Spacer()
                                 Text(page.date, format: .relative(presentation: .named))
                             }
-                            .font(.caption)
+                            .font(Theme.font(12))
                             .foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
@@ -60,6 +60,7 @@ struct LibraryView: View {
             .navigationTitle(section.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .closable()
+            .themedList()
             .confirmationDialog("Xoá toàn bộ lịch sử?", isPresented: $asksToClear, titleVisibility: .visible) {
                 Button("Xoá lịch sử", role: .destructive) { library.removeAll(in: .history) }
             }
@@ -90,6 +91,7 @@ struct DownloadsView: View {
             .navigationTitle("Tệp đã tải")
             .navigationBarTitleDisplayMode(.inline)
             .closable()
+            .themedList()
         }
     }
 
@@ -99,8 +101,8 @@ struct DownloadsView: View {
                 Text(item.name).lineLimit(1)
                 switch item.state {
                 case .running: ProgressView(value: item.progress)
-                case .finished: Text("Đã tải xong").font(.caption).foregroundStyle(.secondary)
-                case .failed(let reason): Text(reason).font(.caption).foregroundStyle(.red)
+                case .finished: Text("Đã tải xong").font(Theme.font(12)).foregroundStyle(.secondary)
+                case .failed(let reason): Text(reason).font(Theme.font(12)).foregroundStyle(.red)
                 }
             }
             Spacer()

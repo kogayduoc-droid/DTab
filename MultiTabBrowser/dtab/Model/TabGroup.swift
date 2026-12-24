@@ -36,6 +36,16 @@ struct TabGroup: Codable, Equatable, Identifiable {
         if activeFloat == id { activeFloat = nil }
     }
 
+    /// Đổi tab trong một ô hoặc cửa sổ nổi, giữ nguyên chỗ và cỡ.
+    mutating func replace(_ id: UUID, with new: UUID) {
+        guard let index = floats.firstIndex(where: { $0.id == id }) else {
+            activeFloat = nil
+            return panes.replace(id, with: new)
+        }
+        floats[index] = FloatingWindow(id: new, frame: floats[index].frame)
+        activeFloat = new
+    }
+
     mutating func minimize(_ id: UUID) {
         guard let index = floats.firstIndex(where: { $0.id == id }) else { return }
         floats[index].isMinimized = true
