@@ -1,18 +1,18 @@
 import Foundation
 
-/// Biến nội dung gõ vào thanh địa chỉ thành URL, hoặc thành một lượt tìm kiếm Google.
+/// Biến nội dung gõ vào thanh địa chỉ thành URL, hoặc thành một lượt tìm kiếm.
 enum AddressParser {
-    static func url(from input: String) -> URL? {
+    static func url(from input: String, engine: SearchEngine = .google) -> URL? {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
 
         let lowercased = text.lowercased()
         if lowercased.hasPrefix("http://") || lowercased.hasPrefix("https://") {
             if let url = URL(string: text), url.host?.isEmpty == false { return url }
-            return searchURL(for: text)
+            return engine.url(for: text)
         }
         if let url = addressWithoutScheme(text) { return url }
-        return searchURL(for: text)
+        return engine.url(for: text)
     }
 
     private static func addressWithoutScheme(_ text: String) -> URL? {
@@ -34,14 +34,5 @@ enum AddressParser {
     private static func isIPv4(_ host: String) -> Bool {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
-    }
-
-    private static func searchURL(for text: String) -> URL? {
-        var components = URLComponents(string: "https://www.google.com/search")
-        components?.queryItems = [URLQueryItem(name: "q", value: text)]
-        // URLComponents để nguyên dấu "+", mà máy chủ lại hiểu đó là khoảng trắng.
-        let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        components?.percentEncodedQuery = query
-        return components?.url
     }
 }

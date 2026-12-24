@@ -24,11 +24,14 @@ final class Dialogs {
         }
     }
 
-    func confirm(title: String, message: String, from webView: WKWebView, completion: @escaping (Bool) -> Void) {
+    func confirm(
+        title: String, message: String, accept: String = "OK", from webView: WKWebView,
+        completion: @escaping (Bool) -> Void
+    ) {
         enqueue(from: webView, cancel: { completion(false) }) { finished in
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in completion(false); finished() })
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completion(true); finished() })
+            alert.addAction(UIAlertAction(title: accept, style: .default) { _ in completion(true); finished() })
             return alert
         }
     }
@@ -61,6 +64,20 @@ final class Dialogs {
         }
     }
 
+    /// Màn hình tự lo việc đóng, nên không xếp hàng.
+    func present(_ controller: UIViewController, from webView: WKWebView) {
+        guard !isPresenting, let presenter = topController(of: webView.window) else { return }
+        anchor(controller, to: webView)
+        presenter.present(controller, animated: true)
+    }
+
+    private func anchor(_ controller: UIViewController, to webView: WKWebView) {
+        controller.popoverPresentationController?.sourceView = webView
+        controller.popoverPresentationController?.sourceRect = CGRect(
+            x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1
+        )
+    }
+
     private func enqueue(
         from webView: WKWebView, cancel: @escaping () -> Void,
         make: @escaping (@escaping () -> Void) -> UIViewController
@@ -85,10 +102,7 @@ final class Dialogs {
                 self?.presentNext()
             }
         }
-        controller.popoverPresentationController?.sourceView = webView
-        controller.popoverPresentationController?.sourceRect = CGRect(
-            x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1
-        )
+        anchor(controller, to: webView)
         presenter.present(controller, animated: true)
     }
 

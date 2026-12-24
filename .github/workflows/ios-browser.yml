@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 defaults:
   run:
@@ -35,9 +35,26 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device" || true
           xcrun simctl bootstatus "$device" -b
+          mkdir -p /tmp/shots
+          (while sleep 0.3; do if [ -f /tmp/dtab-shot ]; then
+             xcrun simctl io "$device" screenshot --type=jpeg "/tmp/shots/$(cat /tmp/dtab-shot).jpg"; rm -f /tmp/dtab-shot
+           fi; done) > /dev/null 2>&1 &
           xcodebuild test -project dtab.xcodeproj -scheme dtab \
             -destination "id=$device" -derivedDataPath build/test \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | xcbeautify --renderer github-actions
+
+      - name: Temporary report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Fatal|warning: .*(nearly matches|deprecated)" build.log | sort -u | head -c 60000 > /tmp/shots/log.txt || true
+          out=""
+          for file in /tmp/shots/*; do
+            sha=$(base64 -i "$file" | jq -Rs '{encoding:"base64",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - -q .sha)
+            out="$out $(basename "$file")=$sha"
+          done
+          echo "::notice::REPORTS$out"
 
       - name: Build unsigned IPA
         run: |

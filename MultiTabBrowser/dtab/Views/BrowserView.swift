@@ -1,33 +1,67 @@
 import SwiftUI
 
 struct BrowserView: View {
+    enum Sheet: Identifiable {
+        case tabs, library, downloads, settings, site
+        case reader(ReaderArticle)
+
+        var id: String {
+            switch self {
+            case .tabs: return "tabs"
+            case .library: return "library"
+            case .downloads: return "downloads"
+            case .settings: return "settings"
+            case .site: return "site"
+            case .reader: return "reader"
+            }
+        }
+    }
+
     @EnvironmentObject private var store: BrowserStore
+    @ObservedObject private var settings = AppSettings.shared
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isFullScreen = false
+    @State private var sheet: Sheet?
 
     /// iPhone nằm ngang: gộp hết nút vào một hàng để nhường chỗ cho trang web.
     private var isShort: Bool { verticalSizeClass == .compact }
+    private var isWide: Bool { horizontalSizeClass == .regular && !isShort }
+    private var showsSidebar: Bool { isWide && settings.values.showsSidebar }
 
     var body: some View {
         VStack(spacing: 0) {
             if !isFullScreen {
                 HStack(spacing: 8) {
-                    if isShort { NavigationButtons(tab: store.focusedTab) }
+                    if isShort || isWide { NavigationButtons(tab: store.focusedTab) }
                     AddressBar(tab: store.focusedTab)
-                    if isShort { ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen) }
+                    if isShort || isWide {
+                        ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen, sheet: $sheet)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, isShort ? 2 : 6)
-                TabStrip()
+                .zIndex(1)  // gợi ý địa chỉ xổ xuống, đè lên trang web
+                if !showsSidebar { TabStrip(openTabList: openTabList) }
             }
 
-            PaneStage()
+            HStack(spacing: 0) {
+                if showsSidebar && !isFullScreen {
+                    TabList(close: nil)
+                        .frame(width: 260)
+                        .overlay(alignment: .bottomTrailing) {
+                            BarButton(title: "Ẩn thanh bên", icon: "sidebar.leading", action: openTabList)
+                        }
+                    Divider()
+                }
+                PaneStage()
+            }
 
-            if !isFullScreen && !isShort {
+            if !isFullScreen && !isShort && !isWide {
                 HStack {
                     NavigationButtons(tab: store.focusedTab)
                     Spacer()
-                    ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen)
+                    ActionButtons(tab: store.focusedTab, isFullScreen: $isFullScreen, sheet: $sheet)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 2)
@@ -49,6 +83,24 @@ struct BrowserView: View {
         .statusBarHidden(isFullScreen)
         // WKWebView tự né bàn phím; để SwiftUI né nữa thì trang bị đẩy hai lần.
         .ignoresSafeArea(.keyboard)
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .tabs:
+                NavigationStack {
+                    TabList { self.sheet = nil }.closable()
+                }
+            case .library: LibraryView()
+            case .downloads: DownloadsView()
+            case .settings: SettingsView()
+            case .site: SiteSettingsView(tab: store.focusedTab)
+            case .reader(let article): ReaderView(article: article, url: store.focusedTab.url)
+            }
+        }
+    }
+
+    /// iPad có chỗ cho thanh bên; iPhone thì mở thành bảng.
+    private func openTabList() {
+        if isWide { settings.values.showsSidebar.toggle() } else { sheet = .tabs }
     }
 }
 
@@ -58,17 +110,23 @@ struct BarButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(title)
+        Button(action: action) { BarIcon(name: icon) }
+            .accessibilityLabel(title)
     }
 }
 
-struct NavigationButtons: View {
+struct BarIcon: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .medium))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct NavigationButtons: View {
     @ObservedObject var tab: BrowserTab
 
     var body: some View {
@@ -81,13 +139,23 @@ struct NavigationButtons: View {
     }
 }
 
-struct ActionButtons: View {
+private struct ActionButtons: View {
     @EnvironmentObject private var store: BrowserStore
     @ObservedObject var tab: BrowserTab
     @Binding var isFullScreen: Bool
+    @Binding var sheet: BrowserView.Sheet?
+
+    private var isFloating: Bool { store.group.isFloating(tab.id) }
 
     var body: some View {
         HStack(spacing: 0) {
+            BarButton(
+                title: isFloating ? "Gắn cửa sổ nổi vào ô" : "Tách thành cửa sổ nổi",
+                icon: isFloating ? "rectangle.inset.filled" : "macwindow.on.rectangle"
+            ) {
+                if isFloating { store.dock(tab) } else { store.float(tab) }
+            }
+
             Menu {
                 Picker("Số ô hiển thị", selection: Binding(
                     get: { store.panes.capacity }, set: store.setPaneCount
@@ -97,7 +165,7 @@ struct ActionButtons: View {
                     }
                 }
             } label: {
-                barIcon(Self.icon(for: store.panes.capacity))
+                BarIcon(name: Self.icon(for: store.panes.capacity))
             }
             .accessibilityLabel("Chia màn hình")
             .accessibilityValue("\(store.panes.capacity) ô")
@@ -106,40 +174,8 @@ struct ActionButtons: View {
                 isFullScreen = true
             }
 
-            Menu {
-                Toggle(isOn: Binding(
-                    get: { !store.focusedSoundOnly }, set: { store.setFocusedSoundOnly(!$0) }
-                )) {
-                    Label("Nghe tất cả tab cùng lúc", systemImage: "speaker.wave.2")
-                }
-                Button { store.toggleMute(tab) } label: {
-                    Label(
-                        tab.isMutedByUser ? "Bật tiếng tab này" : "Tắt tiếng tab này",
-                        systemImage: tab.isMutedByUser ? "speaker" : "speaker.slash"
-                    )
-                }
-                Divider()
-                Button(action: tab.toggleDesktop) {
-                    Label(
-                        tab.isDesktop ? "Xem bản điện thoại" : "Xem bản máy tính",
-                        systemImage: tab.isDesktop ? "iphone" : "desktopcomputer"
-                    )
-                }
-                if let url = tab.url {
-                    ShareLink(item: url) { Label("Chia sẻ trang", systemImage: "square.and.arrow.up") }
-                }
-            } label: {
-                barIcon("ellipsis.circle")
-            }
-            .accessibilityLabel("Tuỳ chọn")
+            PageMenu(tab: tab, sheet: $sheet)
         }
-    }
-
-    private func barIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 18, weight: .medium))
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
     }
 
     private static func icon(for count: Int) -> String {

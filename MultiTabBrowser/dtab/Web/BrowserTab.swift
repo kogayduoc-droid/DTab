@@ -11,6 +11,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     let id: UUID
     let webView: WKWebView
+    let profile: TabProfile
+    /// Nhóm chứa tab, do `BrowserStore` đặt.
+    var groupID = UUID()
 
     @Published private(set) var title: String
     @Published private(set) var url: URL?
@@ -28,17 +31,28 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     var onTouch: () -> Void = {}
     var onChange: () -> Void = {}
     var onClose: () -> Void = {}
-    var onPopup: (WKWebViewConfiguration) -> WKWebView? = { _ in nil }
+    /// Tham số thứ hai: trang xin mở cửa sổ có kích thước riêng, thường là khung đăng nhập.
+    var onPopup: (WKWebViewConfiguration, Bool) -> WKWebView? = { _, _ in nil }
+    var onOpenLink: (URL, LinkTarget) -> Void = { _, _ in }
 
-    private let sound: TabSound
+    enum LinkTarget { case tab, float, incognito }
+
+    private let controller = WKUserContentController()
+    private let scripts: PageScripts
     private let isPopup: Bool
     private var isVisible = false
     private var lastTermination: Date?
     private var subscriptions: Set<AnyCancellable> = []
-    private var downloads: [ObjectIdentifier: URL] = [:]
+    private var settings = AppSettings.shared.values
+    private var blockLists: [String: WKContentRuleList] = [:]
+    private var appliedLists: [WKContentRuleList] = []
+    private var pendingHistory: Task<Void, Never>?
+    private var hasAskedForApp = false
 
     /// Popup có thể tự vẽ nội dung mà không có địa chỉ, nên không tính là trống.
     var isBlank: Bool { url == nil && !isLoading && !isPopup }
+
+    var isPrivate: Bool { profile == .incognito }
 
     var displayTitle: String {
         if !title.isEmpty { return title }
@@ -47,30 +61,49 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
 
     // MARK: Khởi tạo
 
-    convenience override init() {
-        self.init(id: UUID(), configuration: WKWebViewConfiguration(), isPopup: false, saved: nil)
+    /// `url` chỉ để chọn cấu hình: trang của tiện ích cần cấu hình riêng. Việc tải gọi bằng `load`.
+    convenience init(profile: TabProfile = .standard, for url: URL? = nil) {
+        var configuration: WKWebViewConfiguration?
+        if #available(iOS 18.4, *), let url, !url.isWebPage {
+            configuration = ExtensionHost.shared.configuration(for: url)
+        }
+        self.init(id: UUID(), profile: profile, configuration: configuration, isPopup: false, saved: nil)
     }
 
     convenience init(saved: SavedSession.Tab) {
-        self.init(id: saved.id, configuration: WKWebViewConfiguration(), isPopup: false, saved: saved)
+        self.init(
+            id: saved.id, profile: TabProfile(containerID: saved.containerID),
+            configuration: nil, isPopup: false, saved: saved
+        )
+        if let group = saved.groupID { groupID = group }
     }
 
     /// Tab do một trang khác mở ra; bắt buộc dùng đúng cấu hình WebKit đưa cho.
-    convenience init(popup configuration: WKWebViewConfiguration) {
-        self.init(id: UUID(), configuration: configuration, isPopup: true, saved: nil)
+    convenience init(popup configuration: WKWebViewConfiguration, profile: TabProfile) {
+        self.init(id: UUID(), profile: profile, configuration: configuration, isPopup: true, saved: nil)
     }
 
-    private init(id: UUID, configuration: WKWebViewConfiguration, isPopup: Bool, saved: SavedSession.Tab?) {
+    private init(
+        id: UUID, profile: TabProfile, configuration given: WKWebViewConfiguration?,
+        isPopup: Bool, saved: SavedSession.Tab?
+    ) {
         self.isPopup = isPopup
         self.id = id
+        self.profile = profile
         title = saved?.title ?? ""
         url = saved?.url
         isAsleep = saved?.url != nil
         isMutedByUser = saved?.isMuted ?? false
         isDesktop = saved?.isDesktop ?? false
 
+        let configuration = given ?? WKWebViewConfiguration()
+        if given == nil {
+            configuration.websiteDataStore = profile.dataStore
+            if #available(iOS 18.4, *), profile != .incognito {
+                configuration.webExtensionController = ExtensionHost.shared.controller
+            }
+        }
         // Popup nhận bản sao cấu hình dùng chung controller với tab mẹ, nên phải thay cái mới.
-        let controller = WKUserContentController()
         configuration.userContentController = controller
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
@@ -83,27 +116,37 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
         configuration.applicationNameForUserAgent = "Version/\(system) Mobile/15E148 Safari/604.1"
 
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
-        sound = TabSound(webView: webView, controller: controller)
+        scripts = PageScripts(webView: webView, controller: controller, settings: settings)
         super.init()
 
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
+        webView.isFindInteractionEnabled = true
         observe()
         installGestures()
     }
 
     private func observe() {
+        AppSettings.shared.$values.combineLatest(ContentBlocker.shared.$lists).sink { [weak self] values, lists in
+            guard let self else { return }
+            self.settings = values
+            self.blockLists = lists
+            self.scripts.apply(values)
+            self.updateBlocking(for: self.url)
+        }.store(in: &subscriptions)
         webView.publisher(for: \.title).sink { [weak self] value in
             guard let self, !self.isAsleep else { return }
             self.title = value ?? ""
+            self.scheduleHistory()
             self.onChange()
         }.store(in: &subscriptions)
         webView.publisher(for: \.url).sink { [weak self] value in
             // Giữ địa chỉ cũ khi trang lỗi hoặc tiến trình bị dừng, để còn tải lại được.
             guard let self, let value, value.absoluteString != "about:blank" else { return }
             self.url = value
+            self.scheduleHistory()
             self.onChange()
         }.store(in: &subscriptions)
         webView.publisher(for: \.estimatedProgress).sink { [weak self] in self?.progress = $0 }
@@ -114,6 +157,28 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
             .store(in: &subscriptions)
         webView.publisher(for: \.canGoForward).sink { [weak self] in self?.canGoForward = $0 }
             .store(in: &subscriptions)
+    }
+
+    /// Trang một-trang đổi địa chỉ mà không tải lại, và tên tới sau địa chỉ, nên chờ mọi thứ yên rồi mới ghi.
+    private func scheduleHistory() {
+        guard !isPrivate, !isAsleep else { return }
+        pendingHistory?.cancel()
+        pendingHistory = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self, self.failure == nil,
+                  let url = self.url, url.isWebPage, self.webView.url == url else { return }
+            Library.shared.add(url, title: self.title, to: .history)
+        }
+    }
+
+    /// Đổi cài đặt có tác dụng ngay với những gì trang tải từ lúc này.
+    private func updateBlocking(for url: URL?) {
+        let wanted = settings.blocksAds(on: url) ? Array(blockLists.values) : []
+        guard Set(wanted.map(ObjectIdentifier.init)) != Set(appliedLists.map(ObjectIdentifier.init)) else { return }
+        // Không gọi removeAllContentRuleLists, vì có thể xoá cả luật của tiện ích.
+        appliedLists.forEach(controller.remove)
+        wanted.forEach(controller.add)
+        appliedLists = wanted
     }
 
     private func installGestures() {
@@ -182,11 +247,39 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     }
 
     func applySound(mixesWithOthers: Bool) {
-        sound.apply(.init(isMuted: isMuted, mixesWithOthers: mixesWithOthers))
+        scripts.apply(PageScripts.Sound(isMuted: isMuted, mixesWithOthers: mixesWithOthers))
+    }
+
+    func keepPlaying() { scripts.keepPlaying() }
+
+    func togglePictureInPicture() {
+        scripts.togglePictureInPicture { [weak self] found in
+            guard let self, !found else { return }
+            Dialogs.shared.alert(
+                title: "Không có video", message: "Hãy phát video trước rồi thử lại.", from: self.webView
+            ) {}
+        }
+    }
+
+    func find() { webView.findInteraction?.presentFindNavigator(showingReplace: false) }
+
+    func translate() {
+        if let url = url?.translated(to: "vi") { load(url) }
+    }
+
+    func readArticle(completion: @escaping (ReaderArticle) -> Void) {
+        ReaderArticle.extract(from: webView) { [weak self] article in
+            if let article { return completion(article) }
+            guard let self else { return }
+            Dialogs.shared.alert(
+                title: "Không đọc được", message: "Không tìm thấy bài viết trong trang này.", from: self.webView
+            ) {}
+        }
     }
 
     func shutDown() {
         subscriptions.removeAll()
+        pendingHistory?.cancel()
         webView.stopLoading()
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.navigationDelegate = nil
@@ -195,7 +288,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable {
     }
 
     var saved: SavedSession.Tab {
-        SavedSession.Tab(id: id, url: url, title: title, isMuted: isMutedByUser, isDesktop: isDesktop)
+        // Trang của tiện ích có địa chỉ mới sau mỗi lần mở app, lưu lại cũng vô ích.
+        let page = url?.isWebPage == true ? url : nil
+        return SavedSession.Tab(
+            id: id, url: page, title: page == nil ? "" : title, isMuted: isMutedByUser, isDesktop: isDesktop,
+            groupID: groupID, containerID: profile.containerID
+        )
     }
 
     private func fail(_ error: Error) {
@@ -229,14 +327,41 @@ extension BrowserTab: WKNavigationDelegate {
             decisionHandler(.download, preferences)
             return
         }
-        if let url = action.request.url, let scheme = url.scheme?.lowercased(),
-           ["tel", "mailto", "sms", "facetime", "itms-apps"].contains(scheme) {
-            // Chỉ mở app khác khi người dùng tự bấm, không cho trang tự bật.
-            if action.navigationType == .linkActivated { UIApplication.shared.open(url) }
-            decisionHandler(.cancel, preferences)
-            return
+        guard let url = action.request.url else { return decisionHandler(.allow, preferences) }
+        if belongsToOtherApp(url) {
+            openOtherApp(url, isTap: action.navigationType == .linkActivated)
+            return decisionHandler(.cancel, preferences)
         }
-        decisionHandler(.allow, preferences)
+        if action.targetFrame?.isMainFrame == true {
+            updateBlocking(for: url)
+            preferences.allowsContentJavaScript = settings.site(for: url).allowsJavaScript
+        }
+        // Allow + 2 là "cho phép nhưng đừng chuyển sang app": iOS không có tên công khai cho giá trị này.
+        let staysHere = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2)
+        decisionHandler(settings.opensOtherApps ? .allow : staysHere ?? .allow, preferences)
+    }
+
+    private func belongsToOtherApp(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return !["http", "https", "about", "data", "blob", "javascript", "file"].contains(scheme)
+            && !scheme.hasSuffix("-extension")
+    }
+
+    /// Người dùng tự bấm thì mở luôn; trang tự đòi mở thì hỏi, mỗi trang một lần.
+    private func openOtherApp(_ url: URL, isTap: Bool) {
+        let isBasic = ["tel", "mailto", "sms", "facetime", "itms-apps"].contains(url.scheme?.lowercased())
+        guard settings.opensOtherApps || (isBasic && isTap) else { return }
+        if isTap { return UIApplication.shared.open(url) }
+        guard isVisible, !hasAskedForApp else { return }
+        hasAskedForApp = true
+        Dialogs.shared.confirm(
+            title: "Mở app khác?", message: "\(self.url?.siteName ?? "Trang này") muốn mở “\(url.scheme ?? "")”.",
+            accept: "Mở", from: webView
+        ) { if $0 { UIApplication.shared.open(url) } }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        hasAskedForApp = false
     }
 
     func webView(
@@ -275,38 +400,11 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
+        Downloads.shared.start(download, from: webView)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
-    }
-}
-
-// MARK: - Tải tệp
-
-extension BrowserTab: WKDownloadDelegate {
-    func download(
-        _ download: WKDownload,
-        decideDestinationUsing response: URLResponse,
-        suggestedFilename: String,
-        completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
-    ) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent((suggestedFilename as NSString).lastPathComponent)
-        downloads[ObjectIdentifier(download)] = file
-        completionHandler(file)
-    }
-
-    func downloadDidFinish(_ download: WKDownload) {
-        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        Dialogs.shared.share(file, from: webView)
-    }
-
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        downloads.removeValue(forKey: ObjectIdentifier(download))
-        Dialogs.shared.alert(title: "Không tải được tệp", message: error.localizedDescription, from: webView) {}
+        Downloads.shared.start(download, from: webView)
     }
 }
 
@@ -319,7 +417,26 @@ extension BrowserTab: WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        onPopup(configuration)
+        onPopup(configuration, windowFeatures.width != nil && windowFeatures.height != nil)
+    }
+
+    /// Giữ lâu trên một liên kết.
+    func webView(
+        _ webView: WKWebView,
+        contextMenuConfigurationForElement element: WKContextMenuElementInfo,
+        completionHandler: @escaping @MainActor @Sendable (UIContextMenuConfiguration?) -> Void
+    ) {
+        guard let url = element.linkURL, url.isWebPage else { return completionHandler(nil) }
+        completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
+            func item(_ title: String, _ icon: String, _ target: LinkTarget) -> UIAction {
+                UIAction(title: title, image: UIImage(systemName: icon)) { _ in self?.onOpenLink(url, target) }
+            }
+            return UIMenu(children: [
+                item("Mở trong tab mới", "plus.square.on.square", .tab),
+                item("Mở trong cửa sổ nổi", "macwindow.on.rectangle", .float),
+                item("Mở trong tab riêng tư", "eyeglasses", .incognito),
+            ] + suggested)
+        })
     }
 
     func webViewDidClose(_ webView: WKWebView) { onClose() }

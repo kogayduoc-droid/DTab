@@ -44,6 +44,11 @@ struct AddressBar: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(alignment: .top) {
+            if isEditing && !suggestions.isEmpty {
+                suggestionList.offset(y: 46)
+            }
+        }
         .onAppear(perform: showCurrent)
         .onChange(of: tab.id) { _ in isEditing = false; showCurrent() }
         .onChange(of: tab.url) { _ in if !isEditing { showCurrent() } }
@@ -60,7 +65,36 @@ struct AddressBar: View {
         }
     }
 
+    /// Chỉ gợi ý khi đã gõ khác địa chỉ đang mở.
+    private var suggestions: [SavedPage] {
+        draft == tab.url?.absoluteString ? [] : Library.shared.suggestions(for: draft)
+    }
+
+    private var suggestionList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(suggestions) { page in
+                Button {
+                    tab.load(page.url)
+                    isEditing = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(page.displayTitle).font(.subheadline).lineLimit(1)
+                        Text(page.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Divider()
+            }
+        }
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+    }
+
     private var icon: String {
+        if tab.isPrivate { return "eyeglasses" }
         switch tab.url?.scheme {
         case "https": return "lock.fill"
         case "http": return "exclamationmark.triangle.fill"
@@ -86,7 +120,7 @@ struct AddressBar: View {
     }
 
     private func submit() {
-        guard let url = AddressParser.url(from: draft) else { return }
+        guard let url = AddressParser.url(from: draft, engine: AppSettings.shared.values.searchEngine) else { return }
         tab.load(url)
         isEditing = false
     }
