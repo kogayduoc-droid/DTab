@@ -48,13 +48,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|swift:[0-9:]+ warning:" build.log | sort -u | head -c 60000 > /tmp/shots/log.txt || true
+          set +e +o pipefail
+          grep -aE "error:|REPORT|Test Case.*(failed|passed)|Assert|crash|Restarting|Fatal|signal|swift:[0-9:]+ warning:" build.log | sort -u | cut -c1-600 | head -c 60000 > /tmp/log.txt
+          tail -40 build.log | cut -c1-600 >> /tmp/log.txt
           out=""
-          for file in /tmp/shots/*; do
-            sha=$(base64 -i "$file" | jq -Rs '{encoding:"base64",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - -q .sha)
+          ls -la /tmp/shots
+          for file in /tmp/log.txt /tmp/shots/*.jpg; do
+            case "$file" in *.jpg) sips -Z 1000 "$file" > /dev/null;; esac
+            base64 -i "$file" | tr -d '\n' | jq -Rs '{encoding:"base64",content:.}' > /tmp/blob.json
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input /tmp/blob.json --jq .sha 2>/tmp/err || (head -c 200 /tmp/err | tr -d '\n '))
             out="$out $(basename "$file")=$sha"
           done
           echo "::notice::REPORTS$out"
+          exit 0
 
       - name: Build unsigned IPA
         run: |
